@@ -1,0 +1,37 @@
+# Ambiente virtual Python
+.venv/
+venv/
+env/
+
+# Cache / compilados do Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Variáveis de ambiente e credenciais (NUNCA versionar)
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Banco de dados local (contém dados, não código)
+data/maintenance_ai.db
+
+# Dados (grandes / gerados — mantemos o .gitkeep, não os CSVs)
+data/raw/*.csv
+data/processed/*.csv
+data/processed/powerbi/*.csv
+
+# Modelos treinados e relatórios gerados (grandes / binários)
+models/*.pkl
+reports/figures/*.png
+
+# Logs
+logs/*.log
+
+# Editores / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

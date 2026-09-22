@@ -1,0 +1,26 @@
+# ============================================================
+# requirements.txt - Maintenance AI
+# ============================================================
+# Manipulação de dados
+pandas
+numpy
+openpyxl
+
+# Visualização
+matplotlib
+
+# Machine Learning
+scikit-learn
+xgboost
+joblib
+
+# Banco de dados (SQLite é nativo do Python; sqlalchemy/psycopg2-binary
+# são para a migração futura a PostgreSQL)
+sqlalchemy
+psycopg2-binary
+
+# Dashboard administrativo
+streamlit
+
+# Testes
+pytest

@@ -1,0 +1,40 @@
+{
+  "algoritmo": "Random Forest",
+  "versao": "v1",
+  "data_treinamento": "2026-09-17T18:18:46.454588+00:00",
+  "features": [
+    "temperatura",
+    "vibracao",
+    "corrente",
+    "pressao",
+    "horas_operacao",
+    "dias_desde_ultima_manutencao",
+    "numero_falhas_anteriores",
+    "temp_vibracao_combinada",
+    "uso_acumulado_normalizado"
+  ],
+  "target": "falhou",
+  "metricas": {
+    "precision": 0.25413223140495866,
+    "recall": 0.6089108910891089,
+    "f1_score": 0.358600583090379,
+    "verdadeiros_positivos": 123,
+    "falsos_positivos": 361,
+    "verdadeiros_negativos": 837,
+    "falsos_negativos": 79,
+    "accuracy": 0.6857142857142857,
+    "roc_auc": 0.6821207788558489,
+    "pr_auc": 0.2562854900326513
+  },
+  "tamanho_dataset_total": 7000,
+  "tamanho_treino": 5600,
+  "tamanho_teste": 1400,
+  "data_corte_treino_teste": "2025-05-27",
+  "periodo_dados": {
+    "inicio": "2023-01-01",
+    "fim": "2025-12-30"
+  },
+  "versao_python": "3.11.15",
+  "versao_sklearn": "1.8.0",
+  "random_state": 42
+}

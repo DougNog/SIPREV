@@ -1,0 +1,39 @@
+{
+  "Baseline": {
+    "precision": 0.1553398058252427,
+    "recall": 0.07920792079207921,
+    "f1_score": 0.10491803278688525,
+    "verdadeiros_positivos": 16,
+    "falsos_positivos": 87,
+    "verdadeiros_negativos": 1111,
+    "falsos_negativos": 186,
+    "accuracy": 0.805,
+    "roc_auc": 0.5032934428668242,
+    "pr_auc": 0.14516128589280566
+  },
+  "Random Forest": {
+    "precision": 0.25413223140495866,
+    "recall": 0.6089108910891089,
+    "f1_score": 0.358600583090379,
+    "verdadeiros_positivos": 123,
+    "falsos_positivos": 361,
+    "verdadeiros_negativos": 837,
+    "falsos_negativos": 79,
+    "accuracy": 0.6857142857142857,
+    "roc_auc": 0.6821207788558489,
+    "pr_auc": 0.2562854900326513
+  },
+  "XGBoost": {
+    "precision": 0.22322775263951736,
+    "recall": 0.7326732673267327,
+    "f1_score": 0.3421965317919075,
+    "verdadeiros_positivos": 148,
+    "falsos_positivos": 515,
+    "verdadeiros_negativos": 683,
+    "falsos_negativos": 54,
+    "accuracy": 0.5935714285714285,
+    "roc_auc": 0.6834451809120812,
+    "pr_auc": 0.24940626103092303
+  },
+  "modelo_selecionado": "Random Forest"
+}

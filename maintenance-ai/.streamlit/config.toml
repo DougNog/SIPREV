@@ -1,0 +1,14 @@
+# Tema visual do dashboard Maintenance AI.
+# Paleta baseada em tokens validados de acessibilidade (contraste e
+# distinção para daltonismo) — ver src/dashboard/theme.py para os
+# mesmos valores usados nos gráficos e no CSS customizado.
+[theme]
+base = "light"
+primaryColor = "#2a78d6"
+backgroundColor = "#fcfcfb"
+secondaryBackgroundColor = "#f2f1ee"
+textColor = "#0b0b0b"
+font = "sans serif"
+
+[server]
+headless = true
