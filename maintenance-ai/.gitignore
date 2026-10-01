@@ -35,3 +35,6 @@ logs/*.log
 .idea/
 .DS_Store
 Thumbs.db
+
+# chave de API do assistente (nunca versionar)
+.streamlit/secrets.toml

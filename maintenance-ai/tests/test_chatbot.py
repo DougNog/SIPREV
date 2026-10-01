@@ -98,7 +98,7 @@ def test_pergunta_kpi_equipamento(dados_fake):
 
 def test_pergunta_kpi_geral_custo(dados_fake):
     resposta = responder_pergunta("Quanto custou a manutenção no total?", dados_fake)
-    assert "6,000.00" in resposta  # 5000 + 1000
+    assert "6.000,00" in resposta  # 5000 + 1000, formato brasileiro
 
 
 def test_pergunta_relatorio_geral(dados_fake):
