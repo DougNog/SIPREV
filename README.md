@@ -4,14 +4,14 @@ Sistema que usa **Machine Learning** para prever quais equipamentos de uma fábr
 
 A partir do histórico de manutenção, ele:
 
-- calcula o **risco de falha (0–100%)** de cada máquina e explica o que está puxando esse risco;
-- gera **alertas priorizados** e um **plano de manutenção** com prazos;
+- calcula um **índice de risco de 0 a 100** para cada máquina e explica o que está puxando esse índice;
+- monta uma **ordem única de prioridade** (risco + criticidade) e um **plano de manutenção** com prazos;
 - calcula os **indicadores de manutenção** (MTBF, MTTR, disponibilidade, custos, paradas);
 - mostra tudo em um **painel web** com um **assistente** que responde perguntas em português.
 
 ![Visão geral do painel](maintenance-ai/docs/img/visao_geral.png)
 
-> ⚠️ **Status:** MVP concluído (Sprint 1). Por enquanto, os dados são **sintéticos**: 7.000 registros simulados de 12 equipamentos. Eles servem para validar o sistema de ponta a ponta. A troca por dados reais da planta está prevista na Sprint 2.
+> **Status:** MVP concluído na Sprint 1. Em outubro de 2026 o painel passou por uma revisão completa: cálculos corrigidos, novo visual e assistente com IA atualizado. Os dados ainda são **sintéticos**: 7.000 registros simulados de 12 equipamentos, que servem para validar o sistema de ponta a ponta. A troca por dados reais da planta está no roadmap.
 
 ---
 
@@ -35,11 +35,12 @@ A partir do histórico de manutenção, ele:
 
 | | |
 |---|---|
-| **Previsão de falhas** | Risco de 0 a 100% por equipamento: Normal (0–30), Atenção (30–60), Alto risco (60–80) ou Crítico (80–100) |
+| **Índice de risco** | De 0 a 100 por equipamento: Normal (0–30), Atenção (30–60), Alto risco (60–80) ou Crítico (80–100). É um índice do modelo para ordenar quem olhar primeiro, **não** a probabilidade real de falha |
 | **Motivo do risco** | Mostra quais sensores e fatores mais pesam na previsão (vibração, temperatura, falhas anteriores…) e compara com a média da planta |
-| **O que fazer** | Recomendações de ação por equipamento e plano de manutenção com prazos: Crítico imediato, Alto risco 7 dias, Atenção 21 dias, Normal 60 dias |
-| **Indicadores** | MTBF, MTTR, disponibilidade, downtime, custos e corretiva × preventiva, por equipamento e por área |
-| **Painel web** | 7 telas, filtros por área, tipo e criticidade, e gráficos interativos |
+| **Prioridade única** | Prioridade = índice de risco + peso da criticidade (Alta 30, Média 15, Baixa 5). A mesma ordem aparece na Visão geral, no Plano de manutenção, na barra lateral e no assistente |
+| **O que fazer** | Recomendações por equipamento e plano com prazos: Crítico imediato, Alto risco 7 dias, Atenção 21 dias, Normal 60 dias |
+| **Indicadores** | MTBF, MTTR e disponibilidade da planta calculados pelos totais (tempo total ÷ falhas), downtime e custos de **todos** os tipos de manutenção (preventiva, corretiva e inspeção) |
+| **Painel web** | 7 telas, filtros por área, tipo e criticidade e números sempre no formato brasileiro (1.234,5 · R$ 1,2 mi) |
 | **Assistente** | Chat em português que responde sobre risco, causas, ações, KPIs, custos e tendências, com tabelas e gráficos |
 | **Power BI** | Dados exportados em CSV, prontos para relatórios |
 
@@ -47,17 +48,19 @@ A partir do histórico de manutenção, ele:
 
 ## Telas
 
-O painel segue o princípio das telas de sala de controle (ISA-101): a interface é neutra e **a cor só aparece onde há problema**. Assim, o olho vai direto para a máquina que precisa de ação.
+O visual segue uma regra simples: o fundo é neutro e **a cor forte fica reservada ao status do equipamento**. Crítico é vermelho, Alto risco é laranja, Atenção é amarelo e Normal é verde. O status sempre aparece escrito ao lado da cor, sem emojis. As mesmas cores valem no quadro da planta, nas tabelas, na barra lateral e nos gráficos.
 
 | Tela | O que mostra |
 |---|---|
-| **Visão geral** | Quadro da planta com todos os equipamentos por área, indicadores e "onde agir primeiro" |
-| **Equipamentos** | Ficha completa: medidor de risco, motivo, ações, histórico dos sensores com as falhas marcadas e componentes que mais falham |
-| **Manutenção preditiva** | Plano de manutenção priorizado e matriz risco × criticidade |
-| **Confiabilidade** | Pareto de falhas, MTBF × MTTR e disponibilidade por equipamento |
-| **Custos** | Custo mensal (corretiva × preventiva), por equipamento e por área |
-| **Modelo** | Como o modelo acerta, explicado em linguagem simples, matriz de confusão e comparação entre modelos |
-| **Assistente** | Chat com o assistente de manutenção |
+| **Visão geral** | 5 indicadores da planta, "Onde agir primeiro" (os 3 primeiros da fila de prioridade), quadro da planta por área e gráficos de risco × criticidade e falhas por mês |
+| **Equipamentos** | Ficha completa: índice de risco com a barra de faixas, indicadores, motivo do risco, ações, histórico dos sensores num mesmo eixo de tempo (com as falhas marcadas) e últimas falhas |
+| **Manutenção preditiva** | Plano de manutenção na ordem de prioridade e linha do tempo dos prazos dos próximos 60 dias |
+| **Confiabilidade** | Pareto de falhas, MTBF × MTTR (com o quadrante "quebra muito e demora a voltar") e disponibilidade por equipamento com a meta de 97% |
+| **Custos** | Custo mensal por tipo de manutenção, custo por equipamento (a barra soma o total) e por área |
+| **Modelo** | Como o modelo acerta, em linguagem simples, matriz de confusão (acertos × erros), peso de cada variável e comparação entre modelos |
+| **Assistente** | Chat com o assistente de manutenção, com sugestões de perguntas e escolha da IA em "Configurações" |
+
+Clicar em um equipamento no quadro da planta ou na barra lateral abre a ficha dele.
 
 <details>
 <summary><b>Ver mais telas</b></summary>
@@ -70,6 +73,18 @@ O painel segue o princípio das telas de sala de controle (ISA-101): a interface
 
 ![Manutenção preditiva](maintenance-ai/docs/img/manutencao_preditiva.png)
 
+**Confiabilidade**
+
+![Confiabilidade](maintenance-ai/docs/img/confiabilidade.png)
+
+**Custos**
+
+![Custos](maintenance-ai/docs/img/custos.png)
+
+**Modelo**
+
+![Modelo](maintenance-ai/docs/img/modelo.png)
+
 **Assistente**
 
 ![Assistente](maintenance-ai/docs/img/assistente.png)
@@ -80,7 +95,7 @@ O painel segue o princípio das telas de sala de controle (ISA-101): a interface
 
 ## Como rodar
 
-Pré-requisito: **Python 3.10+** (testado no Windows com PowerShell).
+Pré-requisitos: **Python 3.10 a 3.13** (recomendado 3.12) e Windows com PowerShell. O painel precisa do **Streamlit 1.49 ou mais novo**.
 
 ```powershell
 # 1. Clonar o repositório
@@ -88,7 +103,7 @@ git clone https://github.com/DougNog/ML-Industrial.git
 cd ML-Industrial\maintenance-ai
 
 # 2. Criar e ativar o ambiente virtual
-python -m venv .venv
+py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 
 # 3. Instalar as dependências
@@ -101,7 +116,7 @@ python main.py
 streamlit run src/dashboard/app.py
 ```
 
-O painel abre em **http://localhost:8501**.
+O painel abre em **http://localhost:8501**. Rode sempre com o ambiente virtual ativado: o terminal mostra `(.venv)` no começo da linha.
 
 **Opções do pipeline**
 
@@ -115,7 +130,9 @@ python main.py --skip-generate  # não gera dados sintéticos (use com dados rea
 
 - **`Activate.ps1` bloqueado por permissão:** rode uma vez `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`.
 - **`Fatal error in launcher: Unable to create process`:** a pasta `.venv` foi copiada ou movida de outro lugar. Rode `deactivate`, apague com `Remove-Item -Recurse -Force .venv` e crie de novo (passo 2).
-- **Aviso `InconsistentVersionWarning` do scikit-learn:** o modelo foi salvo com outra versão da biblioteca. Rode `python main.py --retrain`.
+- **Aviso `InconsistentVersionWarning` do scikit-learn:** o comando rodou fora do ambiente virtual (por exemplo, no Python do Anaconda), com outra versão da biblioteca. Ative o `.venv` e use `python -m pytest` ou `python -m streamlit`. Se continuar, rode `python main.py --retrain`.
+- **`"theme.xxx" is not a valid config option`:** o Streamlit instalado é mais antigo que o necessário. Atualize com `pip install -U streamlit`.
+- **`model_not_found` no terminal ao usar a IA:** a Groq desligou o modelo escolhido. O assistente já tenta o próximo modelo da lista sozinho; se a mensagem continuar, veja os modelos atuais em [console.groq.com/docs/models](https://console.groq.com/docs/models).
 - **Atalho:** se o comando `streamlit` não for encontrado, use `python -m streamlit run src/dashboard/app.py`.
 
 </details>
@@ -131,7 +148,7 @@ O assistente funciona em **dois modos**:
 | **Local** | Padrão, sem configuração | Offline e sem custo. Os dados não saem do computador |
 | **IA (Groq)** | Quando há uma chave de API configurada | Entende qualquer pergunta e combina várias consultas. Os números continuam vindo dos dados do sistema |
 
-Nos dois modos, **nenhum número é inventado**: toda resposta vem de consultas aos dados do pipeline. Se a IA falhar, o sistema responde automaticamente pelo modo local.
+Nos dois modos, **nenhum número é inventado**: toda resposta vem de consultas aos dados do pipeline. Se a IA falhar, o sistema responde automaticamente pelo modo local. O risco é sempre apresentado como índice ("índice 84"), nunca como porcentagem de chance.
 
 **Exemplos de perguntas**
 
@@ -148,7 +165,7 @@ Quanto gastamos com corretiva nos últimos 6 meses?
 Monte o plano de manutenção
 ```
 
-O modo local também entende continuações da conversa ("e a temperatura dele?") e pequenos erros de digitação.
+As sugestões que aparecem na tela vêm dos equipamentos mais prioritários dos filtros atuais. O modo local também entende continuações da conversa ("e a temperatura dele?") e pequenos erros de digitação.
 
 **Ativar o modo IA (opcional)**
 
@@ -160,14 +177,14 @@ GROQ_API_KEY = "gsk_sua-chave-aqui"
 
 Ou defina a variável de ambiente `GROQ_API_KEY`. A chave é criada em [console.groq.com/keys](https://console.groq.com/keys) e aparece só uma vez, no momento da criação.
 
-No painel dá para escolher o modelo. Todos suportam chamada de ferramentas:
+Na página **Assistente**, o botão **Configurações** liga ou desliga a IA e escolhe o modelo. O selo ao lado mostra o modo em uso ("IA ativa · …" ou "Modo local").
 
 | Modelo | Quando usar |
 |---|---|
-| `llama-3.3-70b-versatile` (padrão) | Equilíbrio entre qualidade e velocidade |
-| `openai/gpt-oss-120b` | Respostas mais elaboradas |
-| `openai/gpt-oss-20b` | O mais rápido |
-| `llama-3.1-8b-instant` | Leve, para perguntas simples |
+| `openai/gpt-oss-120b` (padrão) | Respostas mais elaboradas |
+| `openai/gpt-oss-20b` | Mais rápido, para perguntas simples |
+
+Os modelos Llama usados antes (`llama-3.3-70b-versatile` e `llama-3.1-8b-instant`) foram desligados pela Groq em 16/08/2026. Se um modelo da lista for desligado no futuro, o assistente passa sozinho para o próximo.
 
 ---
 
@@ -188,7 +205,7 @@ Preparação das variáveis ── só informações conhecidas ANTES da falha
 Modelo de ML ── compara Baseline, Random Forest e XGBoost e escolhe o melhor
         │
         ▼
-Risco de falha (%) + motivo + alertas priorizados
+Índice de risco (0–100) + motivo + prioridade + alertas
         │
         ▼
 Banco de dados (SQLite) ──► Painel (Streamlit) · Assistente · Power BI (CSV)
@@ -207,13 +224,13 @@ Banco de dados (SQLite) ──► Painel (Streamlit) · Assistente · Power BI (
 
 Modelo em uso: **Random Forest**. Teste com 1.400 registros recentes, em dados sintéticos.
 
-| Modelo | Falhas detectadas (recall) | Alertas corretos (precision) | ROC-AUC | Falhas não detectadas |
-|---|---|---|---|---|
-| Baseline (palpite) | 8% | 16% | 0,50 | 186 |
-| **Random Forest** ✅ | **78%** | **21%** | **0,68** | **44** |
-| XGBoost | 70% | 22% | 0,68 | 61 |
+| Modelo | Falhas detectadas (recall) | Alertas corretos (precision) | ROC-AUC | Falhas não detectadas | Alarmes falsos |
+|---|---|---|---|---|---|
+| Baseline (palpite) | 8% | 16% | 0,50 | 186 | 87 |
+| **Random Forest** (em uso) | **78%** | **21%** | **0,68** | **44** | **585** |
+| XGBoost | 70% | 22% | 0,68 | 61 | 493 |
 
-Em palavras simples: **de cada 100 falhas reais, o modelo antecipa 78**. O lado ruim é que, de cada 5 alertas, cerca de 1 vira falha de fato. Reduzir esses alarmes falsos é o primeiro item da Sprint 2.
+Em palavras simples: **de cada 100 falhas reais, o modelo antecipa 78**. O lado ruim é que, de cada 5 alertas, cerca de 1 vira falha de fato. Reduzir esses alarmes falsos, ajustando o ponto de corte (threshold) do modelo, está no roadmap.
 
 > Os números vêm de dados simulados. Eles mostram que o sistema funciona, não o desempenho em equipamentos reais. Com dados reais, tudo é recalculado.
 
@@ -223,11 +240,13 @@ Em palavras simples: **de cada 100 falhas reais, o modelo antecipa 78**. O lado 
 
 ```
 ML-Industrial/
-├── documentação/                  # documentação do projeto (Word)
+├── iniciar.md                     # passo a passo para rodar nesta máquina
+├── documentação/                  # documentação do projeto (Word) e versões anteriores
 └── maintenance-ai/
     ├── main.py                    # pipeline completo
     ├── requirements.txt
     ├── config/settings.py         # caminhos, faixas de risco e parâmetros
+    ├── .streamlit/config.toml     # tema do painel (cores e fontes)
     ├── data/
     │   ├── raw/                   # dados brutos (manutencao.csv)
     │   └── processed/             # dados tratados, previsões, alertas e CSVs do Power BI
@@ -240,10 +259,15 @@ ML-Industrial/
     │   ├── features/              # preparação das variáveis do modelo
     │   ├── indicators/            # cálculo dos indicadores (KPIs)
     │   ├── model/                 # treino, avaliação e escolha do modelo
-    │   ├── prediction/            # risco de falha e alertas
+    │   ├── prediction/            # índice de risco, prioridade e alertas
     │   ├── database/              # acesso ao banco (SQLite, pronto para PostgreSQL)
     │   ├── assistant/             # assistente: modo local e modo IA
-    │   └── dashboard/             # painel Streamlit (páginas, gráficos, tema)
+    │   └── dashboard/             # painel Streamlit
+    │       ├── app.py             #   navegação, filtros e barra lateral
+    │       ├── paginas.py         #   as 7 páginas
+    │       ├── componentes.py     #   peças reutilizáveis (cards, indicadores, pílulas de status)
+    │       ├── graficos.py        #   gráficos Plotly
+    │       └── theme.py           #   cores, fontes e tema dos gráficos
     └── tests/                     # testes automáticos (pytest)
 ```
 
@@ -274,12 +298,19 @@ O pipeline valida as colunas automaticamente e avisa se faltar alguma.
 
 ## Testes
 
+Com o ambiente virtual ativado:
+
 ```powershell
 cd maintenance-ai
-pytest
+python -m pytest
 ```
 
-São 78 testes automáticos. Eles cobrem geração e limpeza dos dados, variáveis, indicadores, treino do modelo, alertas, banco de dados, o assistente (modo local e modo IA simulado) e a abertura de todas as telas do painel.
+São 113 testes automáticos. Eles cobrem:
+
+- geração e limpeza dos dados, variáveis, indicadores, treino do modelo, alertas e banco de dados;
+- o assistente, no modo local e no modo IA simulado, incluindo a troca automática de modelo e a ausência de emojis;
+- as regras do painel: mesma ordem de prioridade em todo lugar, custos que somam o total e fecham 100%, MTBF e MTTR da planta pelos totais;
+- a abertura de todas as telas, inclusive com filtros (só "Tratamento de Água", só criticidade "Baixa" e uma combinação sem nenhum equipamento), sem mudar a data "Dados até".
 
 ---
 
