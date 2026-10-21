@@ -1,163 +1,390 @@
 """
 src/dashboard/theme.py
 =========================
-Identidade visual do dashboard.
+Sistema visual do painel: cores, fontes, espaçamentos, o CSS da página e
+o tema dos gráficos Plotly. Tudo que é "aparência" mora aqui, para que
+todas as páginas usem sempre os mesmos valores.
 
-Princípio (inspirado na norma ISA-101 de IHM de alto desempenho, usada
-em salas de controle industriais): a interface é neutra — cinzas e o
-azul de processo — e a cor forte aparece SÓ quando há anormalidade.
-Assim o olho vai direto para o equipamento que precisa de ação.
+Regras do sistema:
+  - fundo claro e neutro; a cor forte é reservada ao STATUS do equipamento;
+  - um status nunca aparece só pela cor: sempre há o nome escrito ao lado
+    (bolinha colorida + texto, sem emojis);
+  - tipos de manutenção têm cores próprias, que nunca repetem as de status;
+  - espaçamentos em múltiplos de 8 px.
 
-Um status nunca é mostrado só pela cor: sempre há ícone e nome escrito.
+Os mesmos valores estão em .streamlit/config.toml (tema dos widgets nativos
+do Streamlit). Se mudar uma cor aqui, mude lá também.
 """
+
+from __future__ import annotations
 
 import plotly.graph_objects as go
 import plotly.io as pio
 
 # ---------------------------------------------------------------------
-# Tokens
+# Cores
 # ---------------------------------------------------------------------
-FUNDO = "#EEF1F4"          # cinza aço claro
-SUPERFICIE = "#FFFFFF"
-TINTA = "#14212B"          # azul-ardósia escuro
-TINTA_2 = "#5B6B78"        # texto secundário
-LINHA = "#D5DCE2"          # bordas e grades
-AZUL_PROCESSO = "#0F5C8C"  # destaque (cor de tubulação de processo)
-AZUL_CLARO = "#8DB6D1"
-LATERAL = "#16232E"        # barra lateral (moldura da IHM)
+FUNDO = "#F5F7FA"          # fundo da página
+SUPERFICIE = "#FFFFFF"     # cards
+SUPERFICIE_2 = "#F9FAFB"   # áreas internas (cabeçalho de tabela, trilhos)
+BORDA = "#E4E7EC"
+GRADE = "#EEF2F6"          # linhas de grade dos gráficos
 
+TEXTO = "#101828"          # texto principal
+TEXTO_2 = "#475467"        # texto secundário
+TEXTO_APOIO = "#98A2B3"    # só para detalhes decorativos (baixo contraste)
+
+PRIMARIA = "#2563EB"
+PRIMARIA_FUNDO = "#EFF4FF"
+PRIMARIA_BORDA = "#C7D7FE"
+
+LATERAL = "#0F172A"        # barra lateral
+LATERAL_ATIVO = "#1E293B"  # item ativo / hover na barra lateral
+LATERAL_TEXTO = "#CBD5E1"
+LATERAL_TEXTO_FORTE = "#F8FAFC"
+LATERAL_APOIO = "#94A3B8"
+
+# Status do equipamento: as ÚNICAS cores fortes do painel
 STATUS_COLORS = {
-    "Normal": "#8A99A6",       # neutro de propósito: normal não chama atenção
-    "Atenção": "#D99A00",
-    "Alto risco": "#E0611F",
-    "Crítico": "#C62828",
+    "Crítico": "#DC2626",
+    "Alto risco": "#EA580C",
+    "Atenção": "#CA8A04",
+    "Normal": "#16A34A",
 }
 STATUS_FUNDO = {
-    "Normal": "#F4F6F8",
-    "Atenção": "#FFF6DB",
-    "Alto risco": "#FDE9DD",
-    "Crítico": "#FBE3E3",
+    "Crítico": "#FEF2F2",
+    "Alto risco": "#FFF7ED",
+    "Atenção": "#FEFCE8",
+    "Normal": "#F0FDF4",
 }
-STATUS_ICONS = {"Normal": "✓", "Atenção": "⚠️", "Alto risco": "🔶", "Crítico": "🔴"}
+# fundo das pílulas: a própria cor do status com 16% de opacidade
+# (o mesmo nas pílulas HTML e nas tabelas)
+STATUS_PILL_FUNDO = {s: c + "29" for s, c in STATUS_COLORS.items()}
 ORDEM_STATUS = ["Crítico", "Alto risco", "Atenção", "Normal"]
+LIMITES_RISCO = (30, 60, 80)  # Normal < 30 ≤ Atenção < 60 ≤ Alto risco < 80 ≤ Crítico
 
-COR_CORRETIVA = "#C2410C"
-COR_PREVENTIVA = AZUL_PROCESSO
+# Tipos de manutenção — nunca reaproveitam cores de status
+COR_PREVENTIVA = "#2563EB"
+COR_CORRETIVA = "#475569"
+_CORES_OUTROS_TIPOS = ["#0D9488", "#14B8A6", "#5EEAD4"]
 
-FONTE_TITULO = "'Barlow Semi Condensed', 'Arial Narrow', sans-serif"
-FONTE_TEXTO = "'Barlow', 'Segoe UI', system-ui, sans-serif"
+# ---------------------------------------------------------------------
+# Tipografia e espaçamento
+# ---------------------------------------------------------------------
+FONTE_TITULO = "'Barlow Semi Condensed', 'Arial Narrow', 'Segoe UI', sans-serif"  # títulos e números
+FONTE_TEXTO = "Inter, 'Segoe UI', system-ui, -apple-system, sans-serif"          # textos
+URL_FONTES = ("https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700"
+              "&family=Inter:wght@400;500;600&display=swap")
 
-# compatibilidade com o código antigo
-COR_PRIMARIA = AZUL_PROCESSO
+ESPACO = 8         # unidade da grade de espaçamento (px)
+RAIO = 12          # cantos dos cards (px)
+SOMBRA = "0 1px 2px rgba(16, 24, 40, 0.06)"
+
+# Nomes antigos, mantidos para o código que ainda os importa
+TINTA = TEXTO
+TINTA_2 = TEXTO_2
+LINHA = BORDA
+AZUL_PROCESSO = PRIMARIA
+AZUL_CLARO = "#93C5FD"
+COR_PRIMARIA = PRIMARIA
+
+
+# ---------------------------------------------------------------------
+# Funções de cor
+# ---------------------------------------------------------------------
+def cor_status(status: str) -> str:
+    return STATUS_COLORS.get(status, TEXTO_APOIO)
+
+
+def fundo_status(status: str) -> str:
+    return STATUS_FUNDO.get(status, SUPERFICIE_2)
+
+
+def cor_tipo_manutencao(tipo: str, outros: list[str] | None = None) -> str:
+    """Cor fixa por tipo de manutenção. Tipos além de Preventiva/Corretiva
+    (ex.: Inspeção de Rotina) usam tons de verde-azulado."""
+    if tipo == "Preventiva":
+        return COR_PREVENTIVA
+    if tipo == "Corretiva":
+        return COR_CORRETIVA
+    i = outros.index(tipo) if outros and tipo in outros else 0
+    return _CORES_OUTROS_TIPOS[i % len(_CORES_OUTROS_TIPOS)]
 
 
 def badge_html(classificacao: str, grande: bool = False) -> str:
-    cor = STATUS_COLORS.get(classificacao, TINTA_2)
-    fundo = STATUS_FUNDO.get(classificacao, "#F4F6F8")
-    icone = STATUS_ICONS.get(classificacao, "•")
-    tamanho = "15px" if grande else "13px"
-    return (
-        f"<span class='mai-badge' style='color:{cor};background:{fundo};border-color:{cor};font-size:{tamanho}'>"
-        f"{icone} {classificacao}</span>"
-    )
+    """Compatibilidade: o selo de status agora é a pílula do sistema."""
+    from src.dashboard.componentes import status_pill
+
+    return status_pill(classificacao, grande=grande)
 
 
 # ---------------------------------------------------------------------
 # CSS
 # ---------------------------------------------------------------------
+# Os seletores usam os atributos estáveis do Streamlit (data-testid e as
+# classes st-key-<key> que ele cria para containers com key).
 CUSTOM_CSS = f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap');
+@import url('{URL_FONTES}');
 
-html, body, [class*="css"], .stMarkdown, .stText, button, input, textarea {{
-    font-family: {FONTE_TEXTO};
+:root {{
+  --mai-fundo: {FUNDO}; --mai-superficie: {SUPERFICIE}; --mai-superficie-2: {SUPERFICIE_2};
+  --mai-borda: {BORDA}; --mai-texto: {TEXTO}; --mai-texto-2: {TEXTO_2}; --mai-apoio: {TEXTO_APOIO};
+  --mai-primaria: {PRIMARIA}; --mai-raio: {RAIO}px; --mai-sombra: {SOMBRA};
+  --mai-fonte-titulo: {FONTE_TITULO}; --mai-fonte-texto: {FONTE_TEXTO};
 }}
-.block-container {{ padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1400px; }}
-h1, h2, h3 {{ font-family: {FONTE_TITULO}; color: {TINTA}; letter-spacing: 0; }}
-h1 {{ font-size: 2.1rem; font-weight: 700; margin-bottom: 0; }}
-h2 {{ font-size: 1.45rem; font-weight: 600; }}
-h3 {{ font-size: 1.15rem; font-weight: 600; }}
 
-/* cabeçalho da página */
-.mai-cabecalho {{ display:flex; align-items:flex-end; justify-content:space-between; gap:16px;
-    border-bottom: 2px solid {TINTA}; padding-bottom: 10px; margin-bottom: 22px; flex-wrap: wrap; }}
-.mai-cabecalho h1 {{ margin:0; padding:0; line-height:1.05; }}
-.mai-cabecalho p {{ margin:4px 0 0 0; color:{TINTA_2}; font-size:0.95rem; }}
-.mai-ref {{ color:{TINTA_2}; font-size:0.85rem; text-align:right; }}
+/* ---------- base ---------- */
+.stApp {{ background: {FUNDO}; }}
+[data-testid="stMainBlockContainer"] {{ padding: 32px 32px 64px; max-width: 1440px; }}
+[data-testid="stMain"] h1, [data-testid="stMain"] h2, [data-testid="stMain"] h3 {{
+  font-family: {FONTE_TITULO}; color: {TEXTO}; letter-spacing: 0; }}
+[data-testid="stMain"] h1 {{ font-size: 28px; font-weight: 600; line-height: 1.2; }}
+[data-testid="stMain"] h2, [data-testid="stMain"] h3 {{ font-size: 18px; font-weight: 600; line-height: 1.3;
+  padding: 8px 0 0; }}
+.mai-num, .mai-kpi .valor, .mai-tile, [data-testid="stDataFrame"] {{ font-variant-numeric: tabular-nums; }}
+[data-testid="stCaptionContainer"] {{ color: {TEXTO_2}; }}
 
-/* faixa de indicadores: uma régua contínua, não cards soltos */
-.mai-faixa {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    background:{SUPERFICIE}; border:1px solid {LINHA}; border-radius:6px; margin-bottom: 22px; }}
-.mai-kpi {{ padding: 12px 16px; border-right:1px solid {LINHA}; }}
-.mai-kpi:last-child {{ border-right:none; }}
-.mai-kpi .rotulo {{ color:{TINTA_2}; font-size:0.82rem; }}
-.mai-kpi .valor {{ font-family:{FONTE_TITULO}; font-size:1.5rem; white-space:nowrap; font-weight:600; color:{TINTA}; line-height:1.2; }}
-.mai-kpi .nota {{ color:{TINTA_2}; font-size:0.78rem; }}
-.mai-kpi.alerta .valor {{ color:{STATUS_COLORS['Alto risco']}; }}
+/* rótulo pequeno em maiúsculas (padrão de todos os rótulos de indicador) */
+.mai-rotulo {{ font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em;
+  color: {TEXTO_2}; line-height: 16px; }}
 
-/* quadro da planta (andon) */
-.mai-quadro {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:14px; margin-bottom: 8px; }}
-.mai-area {{ background:{SUPERFICIE}; border:1px solid {LINHA}; border-radius:6px; padding:10px 10px 12px; }}
-.mai-area h4 {{ font-family:{FONTE_TITULO}; font-size:0.98rem; font-weight:600; color:{TINTA_2};
-    margin:0 0 8px 2px; padding:0; }}
-.mai-tile {{ display:block; text-decoration:none !important; border-radius:4px; padding:8px 10px 9px;
-    margin-top:8px; border-left:6px solid; color:{TINTA} !important; transition: transform .08s ease; }}
-.mai-tile:hover {{ transform: translateX(2px); }}
-.mai-tile:focus-visible {{ outline: 3px solid {AZUL_PROCESSO}; outline-offset: 2px; }}
-.mai-tile .tag {{ font-family:{FONTE_TITULO}; font-size:1.5rem; font-weight:700; line-height:1; }}
-.mai-tile .risco {{ float:right; font-family:{FONTE_TITULO}; font-size:1.5rem; font-weight:600; line-height:1; }}
-.mai-tile .info {{ font-size:0.8rem; color:{TINTA_2}; margin-top:3px; }}
-.mai-legenda {{ display:flex; gap:18px; flex-wrap:wrap; color:{TINTA_2}; font-size:0.85rem; margin: 2px 0 24px; }}
-.mai-legenda span b {{ display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }}
+/* ---------- cabeçalho da página ---------- */
+.mai-header {{ display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
+  flex-wrap: wrap; padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid {BORDA}; }}
+.mai-header-texto {{ min-width: 0; flex: 1 1 320px; }}
+.mai-header h1 {{ margin: 0; padding: 0; }}
+.mai-header p {{ margin: 4px 0 0; color: {TEXTO_2}; font-size: 14px; }}
+.mai-chips {{ display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }}
+.mai-chip {{ display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px;
+  border-radius: 999px; border: 1px solid {BORDA}; background: {SUPERFICIE}; color: {TEXTO_2};
+  font-size: 12px; font-weight: 500; white-space: nowrap; }}
+.mai-chip.ativo {{ background: {PRIMARIA_FUNDO}; border-color: {PRIMARIA_BORDA}; color: {PRIMARIA}; }}
+.mai-chip.reservado {{ visibility: hidden; }}
 
-/* badge de status */
-.mai-badge {{ display:inline-block; border:1px solid; border-radius:4px; padding:2px 9px;
-    font-weight:600; white-space:nowrap; }}
+/* ---------- indicadores (KPI) ---------- */
+.mai-kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px;
+  margin: 0 0 24px; }}
+.mai-kpi {{ position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  background: {SUPERFICIE}; border: 1px solid {BORDA}; border-radius: {RAIO}px; box-shadow: {SOMBRA};
+  padding: 16px 16px 16px 20px; container-type: inline-size; }}
+.mai-kpi::before {{ content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px;
+  border-radius: 0 3px 3px 0; background: var(--mai-acento, transparent); }}
+.mai-kpi .mai-rotulo {{ display: flex; align-items: center; gap: 6px; }}
+.mai-kpi .mai-rotulo i {{ flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mai-acento); }}
+.mai-kpi .valor {{ font-family: {FONTE_TITULO}; font-weight: 600; color: {TEXTO}; line-height: 1.15;
+  font-size: clamp(20px, 16cqi, 28px); white-space: nowrap; }}
+.mai-kpi .nota {{ font-size: 12px; line-height: 16px; color: {TEXTO_2}; }}
 
-/* ficha do equipamento */
-.mai-ficha-tag {{ font-family:{FONTE_TITULO}; font-size:3.2rem; font-weight:700; line-height:1; color:{TINTA}; }}
-.mai-ficha-sub {{ color:{TINTA_2}; margin-top:6px; }}
-.mai-acao {{ border-left:4px solid {AZUL_PROCESSO}; background:{SUPERFICIE}; padding:10px 14px; margin-bottom:8px;
-    border-radius:0 4px 4px 0; }}
-.mai-acao.urgente {{ border-left-color:{STATUS_COLORS['Crítico']}; }}
+/* ---------- pílula de status ---------- */
+.mai-pill {{ display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px 0 8px;
+  border-radius: 999px; font-size: 12px; font-weight: 600; color: {TEXTO}; white-space: nowrap;
+  background: var(--mai-pill-fundo); vertical-align: middle; line-height: 1; }}
+.mai-pill i {{ flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mai-pill-cor); }}
+.mai-pill.grande {{ height: 28px; font-size: 14px; padding: 0 12px 0 10px; }}
+.mai-pill.grande i {{ width: 10px; height: 10px; }}
 
-/* containers com borda e gráficos */
-div[data-testid="stVerticalBlockBorderWrapper"] {{ border-radius:6px !important; background:{SUPERFICIE}; }}
-div[data-testid="stPlotlyChart"] {{ background:{SUPERFICIE}; border:1px solid {LINHA}; border-radius:6px; overflow:hidden; }}
+/* ---------- barra de risco ---------- */
+.mai-riskbar {{ display: flex; align-items: center; gap: 8px; min-width: 0; }}
+.mai-riskbar .trilho {{ position: relative; flex: 1; height: 6px; border-radius: 999px; background: {GRADE};
+  overflow: hidden; }}
+.mai-riskbar .trilho .preench {{ position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }}
+.mai-riskbar .trilho .marca {{ position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+  background: {SUPERFICIE}; }}
+.mai-riskbar .valor {{ font-family: {FONTE_TITULO}; font-weight: 600; font-size: 14px; color: {TEXTO};
+  min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }}
+.mai-riskbar.grande .trilho {{ height: 10px; }}
+.mai-riskbar-escala {{ position: relative; height: 16px; margin: 4px 32px 0 0; font-size: 11px; color: {TEXTO_2}; }}
+.mai-riskbar-escala span {{ position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; }}
 
-/* barra lateral */
-section[data-testid="stSidebar"] .mai-marca {{ font-family:{FONTE_TITULO}; font-size:1.55rem; font-weight:700;
-    color:#FFFFFF; line-height:1.1; }}
-section[data-testid="stSidebar"] .mai-marca-sub {{ color:#9FB1BF; font-size:0.85rem; margin-bottom:6px; }}
-section[data-testid="stSidebar"] .mai-alerta-lateral {{ border-left:4px solid; padding:6px 10px; margin:6px 0;
-    background:rgba(255,255,255,0.05); color:#E8EEF2; font-size:0.9rem; border-radius:0 4px 4px 0; }}
+/* ---------- cards (containers com key mai-card-*) ---------- */
+[class*="st-key-mai-card"] {{ background: {SUPERFICIE}; border: 1px solid {BORDA} !important;
+  border-radius: {RAIO}px !important; box-shadow: {SOMBRA}; padding: 20px !important; gap: 12px; }}
+.mai-card-cab {{ display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }}
+.mai-card-titulo {{ font-family: {FONTE_TITULO}; font-size: 17px; font-weight: 600; color: {TEXTO};
+  line-height: 1.3; margin: 0; }}
+.mai-card-sub {{ font-size: 12px; color: {TEXTO_2}; line-height: 16px; margin-top: 2px; }}
+/* cards lado a lado ficam com a mesma altura */
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-mai-card"]) {{ align-items: stretch; }}
+[data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > [class*="st-key-mai-card"])
+  > [data-testid="stVerticalBlock"] {{ height: 100%; }}
+[data-testid="stLayoutWrapper"]:has(> [class*="st-key-mai-card"]) {{ flex: 1 1 auto; }}
+[data-testid="stColumn"] [class*="st-key-mai-card"] {{ height: 100%; }}
 
-/* chat */
-div[data-testid="stChatMessage"] {{ background:{SUPERFICIE}; border:1px solid {LINHA}; border-radius:6px; }}
-.mai-modo {{ display:inline-block; padding:3px 10px; border-radius:4px; font-size:0.85rem; font-weight:600;
-    border:1px solid {AZUL_PROCESSO}; color:{AZUL_PROCESSO}; background:#E6F0F7; }}
-.mai-modo.local {{ border-color:{TINTA_2}; color:{TINTA_2}; background:#F4F6F8; }}
+/* ---------- quadro da planta ---------- */
+.mai-quadro {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 8px; }}
+.mai-area {{ background: {SUPERFICIE}; border: 1px solid {BORDA}; border-radius: {RAIO}px; box-shadow: {SOMBRA};
+  padding: 16px; min-width: 0; }}
+.mai-area-cab {{ display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }}
+.mai-area h4 {{ font-family: {FONTE_TITULO}; font-size: 16px; font-weight: 600; color: {TEXTO}; margin: 0; padding: 0; }}
+.mai-conts {{ display: inline-flex; gap: 8px; }}
+.mai-cont, .mai-leg {{ display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: {TEXTO_2};
+  font-variant-numeric: tabular-nums; white-space: nowrap; }}
+.mai-cont i, .mai-leg i {{ flex: none; width: 8px; height: 8px; border-radius: 50%; }}
+.mai-tile {{ display: block; text-decoration: none !important; border-radius: 8px; padding: 10px 12px;
+  margin-top: 8px; border: 1px solid {BORDA}; border-left: 4px solid; color: {TEXTO} !important;
+  background: {SUPERFICIE}; transition: background-color .12s ease; }}
+.mai-tile:hover {{ background: {SUPERFICIE_2}; }}
+.mai-tile:focus-visible {{ outline: 2px solid {PRIMARIA}; outline-offset: 2px; }}
+.mai-tile .linha1 {{ display: flex; align-items: center; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }}
+.mai-tile .tag {{ font-family: {FONTE_TITULO}; font-size: 20px; font-weight: 700; line-height: 1.1; white-space: nowrap; }}
+.mai-tile .info {{ font-size: 12px; color: {TEXTO_2}; margin-top: 6px; line-height: 16px; }}
+.mai-tile .mai-riskbar {{ margin-top: 8px; }}
+.mai-legenda {{ display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; color: {TEXTO_2};
+  font-size: 12px; margin: 8px 0 24px; }}
 
-@media (prefers-reduced-motion: reduce) {{ .mai-tile {{ transition:none; }} .mai-tile:hover {{ transform:none; }} }}
+/* ---------- blocos de ação ---------- */
+.mai-acao {{ background: {SUPERFICIE}; border: 1px solid {BORDA}; border-left: 4px solid {PRIMARIA};
+  border-radius: 8px; padding: 12px 16px; margin-bottom: 8px; font-size: 14px; line-height: 1.5; }}
+.mai-acao.urgente {{ border-left-color: {STATUS_COLORS['Crítico']}; }}
+
+/* ---------- ficha do equipamento ---------- */
+.mai-ficha-tag {{ font-family: {FONTE_TITULO}; font-size: 44px; font-weight: 700; line-height: 1; color: {TEXTO}; }}
+.mai-ficha-sub {{ color: {TEXTO_2}; margin-top: 8px; font-size: 14px; }}
+
+/* ---------- gráficos e tabelas ---------- */
+[data-testid="stPlotlyChart"] {{ background: transparent; }}
+[data-testid="stExpander"] details {{ background: {SUPERFICIE}; border-radius: {RAIO}px; }}
+
+/* ---------- barra lateral ---------- */
+section[data-testid="stSidebar"] .mai-marca {{ font-family: {FONTE_TITULO}; font-size: 22px; font-weight: 700;
+  color: {LATERAL_TEXTO_FORTE}; line-height: 1.1; }}
+section[data-testid="stSidebar"] .mai-marca-sub {{ color: {LATERAL_APOIO}; font-size: 12px; margin: 2px 0 8px; }}
+section[data-testid="stSidebar"] .mai-secao-lateral {{ font-size: 12px; font-weight: 500; text-transform: uppercase;
+  letter-spacing: .04em; color: {LATERAL_APOIO}; margin: 4px 0 8px; }}
+section[data-testid="stSidebar"] .mai-alerta-lateral {{ display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; margin: 4px 0; border-radius: 8px; background: {LATERAL_ATIVO}; color: {LATERAL_TEXTO};
+  font-size: 13px; line-height: 18px; }}
+section[data-testid="stSidebar"] .mai-alerta-lateral i {{ flex: none; width: 8px; height: 8px; border-radius: 50%; }}
+section[data-testid="stSidebar"] .mai-alerta-lateral b {{ color: {LATERAL_TEXTO_FORTE}; white-space: nowrap;
+  font-family: {FONTE_TITULO}; font-size: 15px; font-weight: 600; }}
+section[data-testid="stSidebar"] .mai-alerta-lateral .prazo {{ margin-left: auto; white-space: nowrap; color: {LATERAL_APOIO};
+  font-size: 12px; }}
+
+/* ---------- chat ---------- */
+div[data-testid="stChatMessage"] {{ background: {SUPERFICIE}; border: 1px solid {BORDA}; border-radius: {RAIO}px; }}
+.mai-modo {{ display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; border: 1px solid {PRIMARIA_BORDA}; color: {PRIMARIA}; background: {PRIMARIA_FUNDO}; }}
+.mai-modo.local {{ border-color: {BORDA}; color: {TEXTO_2}; background: {SUPERFICIE}; }}
+
+/* ---------- menu de páginas (barra lateral) ---------- */
+.st-key-mai-nav {{ gap: 2px; margin: 8px 0 0; }}
+section[data-testid="stSidebar"] [class*="st-key-mai-nav-"] a[data-testid="stPageLink-NavLink"] {{
+  border-radius: 8px; padding: 6px 10px; margin: 0; background: transparent; }}
+section[data-testid="stSidebar"] [class*="st-key-mai-nav-"] a[data-testid="stPageLink-NavLink"]:hover {{
+  background: {LATERAL_ATIVO}; }}
+section[data-testid="stSidebar"] [class*="st-key-mai-nav-"] a p {{ color: {LATERAL_TEXTO}; font-size: 14px; }}
+section[data-testid="stSidebar"] [class*="st-key-mai-nav-"] [data-testid="stIconMaterial"] {{ color: {LATERAL_APOIO}; }}
+section[data-testid="stSidebar"] [class*="st-key-mai-nav-"][class*="-ativo"] a[data-testid="stPageLink-NavLink"] {{
+  background: {LATERAL_ATIVO}; box-shadow: inset 3px 0 0 {PRIMARIA}; }}
+section[data-testid="stSidebar"] [class*="st-key-mai-nav-"][class*="-ativo"] a p {{ color: {LATERAL_TEXTO_FORTE}; font-weight: 600; }}
+section[data-testid="stSidebar"] [class*="st-key-mai-nav-"][class*="-ativo"] [data-testid="stIconMaterial"] {{ color: #93C5FD; }}
+
+/* "Select all" do filtro, em português */
+[role="option"][data-key="__select_all__"] [data-item-hl] {{ font-size: 0; }}
+[role="option"][data-key="__select_all__"] [data-item-hl]::after {{ content: "Selecionar todos"; font-size: 14px; }}
+
+/* lista lateral "Precisa de ação" com link para a ficha */
+section[data-testid="stSidebar"] a.mai-alerta-lateral {{ text-decoration: none; }}
+section[data-testid="stSidebar"] a.mai-alerta-lateral:hover {{ background: #273449; }}
+
+/* ---------- onde agir primeiro ---------- */
+.mai-acoes {{ display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }}
+.mai-acao-linha {{ background: {SUPERFICIE}; border: 1px solid {BORDA}; border-left: 4px solid var(--mai-acento);
+  border-radius: 8px; padding: 12px 16px; box-shadow: {SOMBRA}; }}
+.mai-acao-linha .topo {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
+.mai-acao-linha .pos {{ font-size: 12px; color: {TEXTO_2}; font-variant-numeric: tabular-nums; min-width: 20px; }}
+.mai-acao-linha .tag, .mai-tabela .tag {{ font-family: {FONTE_TITULO}; font-size: 18px; font-weight: 700; color: {TEXTO};
+  text-decoration: none; white-space: nowrap; }}
+.mai-acao-linha .tag:hover, .mai-tabela .tag:hover {{ color: {PRIMARIA}; text-decoration: underline; }}
+.mai-acao-linha .prazo {{ margin-left: auto; font-size: 13px; font-weight: 600; color: {TEXTO}; white-space: nowrap; }}
+.mai-acao-linha .texto {{ margin-top: 6px; font-size: 14px; line-height: 1.5; color: {TEXTO}; }}
+.mai-acao-linha details {{ margin-top: 4px; font-size: 13px; color: {TEXTO_2}; }}
+.mai-acao-linha summary {{ cursor: pointer; color: {PRIMARIA}; font-weight: 500; width: fit-content; }}
+.mai-acao-linha details ul {{ margin: 6px 0 0 18px; padding: 0; }}
+.mai-acao-linha details li {{ margin: 2px 0; color: {TEXTO}; }}
+
+/* ---------- índice de risco grande (ficha) ---------- */
+.mai-risco-grande .linha {{ display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }}
+.mai-risco-grande .numero {{ font-family: {FONTE_TITULO}; font-size: 56px; font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums; }}
+.mai-risco-grande .de {{ font-size: 16px; color: {TEXTO_2}; margin-right: 8px; }}
+.mai-risco-grande .mai-riskbar-escala {{ margin: 4px 0 12px; }}
+
+/* ---------- tabela do plano ---------- */
+.mai-tabela-wrap {{ width: 100%; }}
+.mai-tabela {{ width: 100%; border-collapse: collapse; font-size: 13px; color: {TEXTO}; }}
+.mai-tabela th {{ text-align: left; font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em;
+  color: {TEXTO_2}; padding: 0 8px 8px; border-bottom: 1px solid {BORDA}; white-space: nowrap; }}
+.mai-tabela th, .mai-tabela td {{ border: none; background: transparent; }}
+.mai-tabela td {{ padding: 8px; border-bottom: 1px solid {GRADE}; vertical-align: middle; line-height: 1.4; }}
+.mai-tabela tr:last-child td {{ border-bottom: none; }}
+.mai-tabela tbody tr:hover td {{ background: {SUPERFICIE_2}; }}
+.mai-tabela .num {{ color: {TEXTO_2}; font-variant-numeric: tabular-nums; width: 32px; }}
+.mai-tabela .risco {{ min-width: 120px; width: 18%; }}
+.mai-tabela .nowrap {{ white-space: nowrap; }}
+.mai-tabela .fatores {{ color: {TEXTO_2}; min-width: 160px; }}
+.mai-tabela .tag {{ font-size: 15px; }}
+
+/* sugestões do assistente (pílulas que quebram linha) */
+[data-testid="stButtonGroup"] button p {{ white-space: normal; text-align: left; }}
+
+@media (prefers-reduced-motion: reduce) {{ .mai-tile {{ transition: none; }} }}
 </style>
 """
 
 # ---------------------------------------------------------------------
 # Tema dos gráficos Plotly
 # ---------------------------------------------------------------------
+# Fundo transparente (o card dá o fundo), grade clara, sem linha do zero,
+# legenda horizontal no topo, números no formato brasileiro (1.234,5).
+_FONTE_PLOTLY_TEXTO = "Inter, Segoe UI, sans-serif"
+_FONTE_PLOTLY_TITULO = "Barlow Semi Condensed, Arial Narrow, Segoe UI, sans-serif"
+_EIXO = dict(gridcolor=GRADE, zeroline=False, showline=False, linecolor=BORDA,
+             ticks="outside", ticklen=4, tickcolor="rgba(0,0,0,0)",  # afasta os rótulos do gráfico
+             tickfont=dict(size=12, color=TEXTO_2), title=dict(font=dict(size=12, color=TEXTO_2), standoff=8),
+             automargin=True)
+
 pio.templates["maintenance_ai"] = go.layout.Template(
     layout=go.Layout(
-        font=dict(family="Barlow, Segoe UI, sans-serif", size=13, color=TINTA),
-        title=dict(font=dict(family="Barlow Semi Condensed, Arial Narrow, sans-serif", size=17, color=TINTA), x=0.01, xanchor="left"),
-        paper_bgcolor=SUPERFICIE,
-        plot_bgcolor=SUPERFICIE,
-        colorway=[AZUL_PROCESSO, "#5C8FB3", COR_CORRETIVA, "#8A99A6", "#2F6F4F", "#7A5C99"],
-        xaxis=dict(gridcolor="#EDF0F3", linecolor=LINHA, zerolinecolor=LINHA, tickfont=dict(color=TINTA_2), automargin=True),
-        yaxis=dict(gridcolor="#EDF0F3", linecolor=LINHA, zerolinecolor=LINHA, tickfont=dict(color=TINTA_2), automargin=True),
-        legend=dict(orientation="h", yanchor="top", y=-0.12, xanchor="left", x=0, font=dict(color=TINTA_2)),
-        margin=dict(l=10, r=16, t=52, b=40),
-        hoverlabel=dict(bgcolor=SUPERFICIE, bordercolor=LINHA, font=dict(color=TINTA)),
+        font=dict(family=_FONTE_PLOTLY_TEXTO, size=12, color=TEXTO_2),
+        title=dict(font=dict(family=_FONTE_PLOTLY_TITULO, size=16, color=TEXTO), x=0, xanchor="left",
+                   automargin=True, yref="paper", pad=dict(b=8)),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        colorway=[PRIMARIA, "#0D9488", COR_CORRETIVA, AZUL_CLARO, "#5EEAD4", "#94A3B8"],
+        xaxis=_EIXO,
+        yaxis=_EIXO,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title_text="", traceorder="normal",
+                    font=dict(size=12, color=TEXTO_2), bgcolor="rgba(0,0,0,0)"),
+        margin=dict(l=8, r=8, t=8, b=8),
+        hoverlabel=dict(bgcolor=SUPERFICIE, bordercolor=BORDA, font=dict(family=_FONTE_PLOTLY_TEXTO, size=12, color=TEXTO)),
         separators=",.",
+        bargap=0.3,
     )
 )
 pio.templates.default = "maintenance_ai"
+
+
+def aplicar_tema(fig: go.Figure) -> go.Figure:
+    """Aplica o tema do painel ao gráfico.
+
+    Não dá para confiar só no pio.templates.default: o Streamlit troca o
+    padrão para o tema dele na primeira vez que desenha um gráfico. E, na
+    tela, ele preenche fundo e fonte com as cores dele quando esses campos
+    não estão no próprio layout (ignora o que vem do template). Por isso
+    todo gráfico passa por aqui antes de ir para a tela."""
+    fig.update_layout(template=pio.templates["maintenance_ai"])
+    if fig.layout.paper_bgcolor is None:
+        fig.update_layout(paper_bgcolor="rgba(0,0,0,0)")
+    if fig.layout.plot_bgcolor is None:
+        fig.update_layout(plot_bgcolor="rgba(0,0,0,0)")
+    fonte = {k: v for k, v in (("family", _FONTE_PLOTLY_TEXTO), ("color", TEXTO_2), ("size", 12))
+             if getattr(fig.layout.font, k) is None}
+    if fonte:
+        fig.update_layout(font=fonte)
+    return fig
+
+
+# barra de ferramentas dos gráficos: sem logo e sem botões pouco úteis
+CONFIG_PLOTLY = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"]}

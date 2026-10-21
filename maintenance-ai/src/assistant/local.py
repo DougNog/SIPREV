@@ -32,11 +32,10 @@ from src.assistant.base import (
     BaseConhecimento,
     nome_fator,
 )
-from src.assistant.formatacao import brl, horas, num, pct
+from src.assistant.formatacao import brl, horas, indice, num, pct, pct_100
 from src.assistant.nlu import Entendimento, entender
 from src.assistant.resposta import Grafico, Resposta
 
-ICONES = {"Crítico": "🔴", "Alto risco": "🔶", "Atenção": "⚠️", "Normal": "✅"}
 
 EXEMPLOS_PERGUNTAS = [
     "Quais máquinas precisam de atenção?",
@@ -70,6 +69,8 @@ def formatar_valor(metrica: str, valor) -> str:
         return num(valor, 1)
     if meta.unidade == "R$":
         return brl(valor)
+    if meta.unidade == "índice":
+        return indice(valor)
     if meta.unidade == "%":
         return pct(valor, 1 if metrica == "disponibilidade_pct" else 0)
     if meta.unidade == "h":
@@ -151,7 +152,7 @@ class AssistenteLocal:
         if e.tem("saudacao") and palavras <= 4 and sem_entidades:
             return self._saudacao()
         if e.tem("agradecimento") and palavras <= 5 and sem_entidades:
-            return Resposta("De nada! Se precisar, é só perguntar. 🙂",
+            return Resposta("De nada! Se precisar, é só perguntar.",
                             sugestoes=["Quais máquinas precisam de atenção?", "Me dê um relatório geral"],
                             intencao="agradecimento")
         if e.tem("ajuda") and not e.tags:
@@ -198,7 +199,7 @@ class AssistenteLocal:
         if e.tem("recomendacao"):
             return self._recomendacoes_gerais(e)
         if e.tem("explicar") and "risco" in e.texto:
-            criticos = self.base.ranking("risco_falha", "pior", 1)
+            criticos = self.base.priorizar().head(1)
             if len(criticos):
                 return self._explicar(criticos.iloc[0]["equipamento"])
         if e.tem("lista_atencao") or e.status:
@@ -215,17 +216,17 @@ class AssistenteLocal:
     def _saudacao(self) -> Resposta:
         criticos = self.base.criticos()
         if len(criticos):
-            destaque = ", ".join(f"**{r.equipamento}** ({pct(r.risco_falha)})" for r in criticos.head(3).itertuples())
-            texto = f"Olá! 👋 Agora, o que mais exige atenção é: {destaque}. Como posso ajudar?"
+            destaque = ", ".join(f"**{r.equipamento}** (índice {indice(r.risco_falha)})" for r in criticos.head(3).itertuples())
+            texto = f"Olá! Agora, o que mais exige atenção é: {destaque}. Como posso ajudar?"
         else:
-            texto = "Olá! 👋 Nenhum equipamento está em alto risco no momento. Como posso ajudar?"
+            texto = "Olá! Nenhum equipamento está em alto risco no momento. Como posso ajudar?"
         sug = ["Quais máquinas precisam de atenção?", "Me dê um relatório geral"]
         if len(criticos):
             sug.insert(0, f"O que devo fazer com o {criticos.iloc[0]['equipamento']}?")
         return Resposta(texto, sugestoes=sug, intencao="saudacao")
 
     def _ajuda(self, entendeu: bool) -> Resposta:
-        exemplos = "\n".join(f"- {p}" for p in EXEMPLOS_PERGUNTAS)
+        exemplos = "\n".join(f"- {p}" for p in sugestoes_iniciais(self.base, 10))
         inicio = "Posso responder sobre" if entendeu else "Não entendi a pergunta. Eu respondo sobre"
         texto = (
             f"{inicio} os dados calculados pelo pipeline: risco de falha, causas, recomendações, "
@@ -233,7 +234,7 @@ class AssistenteLocal:
             "tendências e componentes que mais falham. Posso filtrar por área, tipo, criticidade, status e período.\n\n"
             f"Exemplos:\n{exemplos}"
         )
-        return Resposta(texto, sugestoes=EXEMPLOS_PERGUNTAS[:4], intencao="ajuda")
+        return Resposta(texto, sugestoes=sugestoes_iniciais(self.base, 4), intencao="ajuda")
 
     def _status(self, tag: str) -> Resposta:
         info = self.base.status_equipamento(tag)
@@ -243,7 +244,7 @@ class AssistenteLocal:
         classe = info.get("classificacao_risco", "")
         fatores = ", ".join(nome_fator(f) for f in info["fatores_lista"]) or "não disponível"
         linhas = [
-            f"**{tag}** está com risco de falha de **{pct(info['risco_falha'])}** — {ICONES.get(classe, '')} **{classe}**.",
+            f"**{tag}** está com índice de risco **{indice(info['risco_falha'])}** (de 0 a 100) — **{classe}**.",
         ]
         if info.get("posicao_ranking"):
             linhas.append(f"É o {info['posicao_ranking']}º maior risco entre {info['total_equipamentos']} equipamentos.")
@@ -258,7 +259,7 @@ class AssistenteLocal:
             linhas.append("Última leitura — " + " | ".join(leituras))
         ag = self.base.agendamento(tag)
         if ag:
-            linhas.append("\n➡️ " + ("Manutenção **IMEDIATA** recomendada." if ag["imediato"]
+            linhas.append("\n**Próximo passo:** " + ("Manutenção **IMEDIATA** recomendada." if ag["imediato"]
                                      else f"Agendar manutenção em até {ag['dias']} dias (até {ag['data_limite']})."))
         return Resposta("\n".join(linhas), intencao="status",
                         sugestoes=[f"Por que o risco do {tag} está assim?", f"O que devo fazer com o {tag}?",
@@ -269,7 +270,7 @@ class AssistenteLocal:
         if not info:
             return Resposta(f"Não encontrei o equipamento '{tag}'.", intencao="explicar")
         visao = self.base.visao
-        linhas = [f"O risco do **{tag}** é **{pct(info.get('risco_falha'))}** ({info.get('classificacao_risco')}). "
+        linhas = [f"O índice de risco do **{tag}** é **{indice(info.get('risco_falha'))}** ({info.get('classificacao_risco')}). "
                   "Os fatores que mais pesam no modelo para ele são:"]
         tabela = []
         for fator in info["fatores_lista"]:
@@ -297,8 +298,8 @@ class AssistenteLocal:
         info = self.base.status_equipamento(tag)
         if not info:
             return Resposta(f"Não encontrei o equipamento '{tag}'.", intencao="recomendacao")
-        cabecalho = (f"Para o **{tag}** ({pct(info.get('risco_falha'))} de risco, "
-                     f"{ICONES.get(info.get('classificacao_risco'), '')} {info.get('classificacao_risco')}), recomendo:")
+        cabecalho = (f"Para o **{tag}** (índice de risco {indice(info.get('risco_falha'))}, "
+                     f"{info.get('classificacao_risco')}), recomendo:")
         corpo = "\n".join(f"{i}. {a}" for i, a in enumerate(acoes, 1)) if acoes else "Manter o plano preventivo atual."
         rodape = "\n\n_Recomendações geradas a partir dos dados. A decisão final é do engenheiro responsável._"
         return Resposta(f"{cabecalho}\n{corpo}{rodape}", intencao="recomendacao",
@@ -306,13 +307,13 @@ class AssistenteLocal:
                                    "Monte o plano de manutenção"])
 
     def _recomendacoes_gerais(self, e: Entendimento) -> Resposta:
-        alvo = self.base.ranking("risco_falha", "pior", e.n or 3, e.filtros or None)
+        alvo = self.base.priorizar(e.filtros or None).head(e.n or 3)
         if len(alvo) == 0:
             return Resposta("Nenhum equipamento encontrado com esses filtros.", intencao="recomendacao")
-        blocos = ["Prioridades de ação, do maior para o menor risco:"]
+        blocos = ["Prioridades de ação (risco + criticidade), da mais urgente para a menos urgente:"]
         for r in alvo.itertuples():
             acoes = self.base.recomendacoes(r.equipamento)[:2]
-            blocos.append(f"\n**{r.equipamento}** — {pct(r.risco_falha)} ({r.classificacao_risco})")
+            blocos.append(f"\n**{r.equipamento}** — índice {indice(r.risco_falha)} ({r.classificacao_risco})")
             blocos.extend(f"- {a}" for a in acoes)
         return Resposta("\n".join(blocos), intencao="recomendacao",
                         sugestoes=["Monte o plano de manutenção", f"Por que o {alvo.iloc[0]['equipamento']} está em risco?"])
@@ -326,7 +327,7 @@ class AssistenteLocal:
             prazo = "IMEDIATAMENTE — risco crítico de falha"
         else:
             prazo = f"em até {ag['dias']} dias (até aproximadamente {ag['data_limite']})"
-        texto = (f"Para o **{tag}** (risco atual: {pct(ag['risco_falha'])}, {ag['classificacao_risco']}), "
+        texto = (f"Para o **{tag}** (índice de risco atual: {indice(ag['risco_falha'])}, {ag['classificacao_risco']}), "
                  f"recomendo agendar a manutenção **{prazo}**.\n\n"
                  "_Regra administrativa por faixa de risco "
                  f"(Crítico: imediato · Alto risco: {JANELA_AGENDAMENTO_DIAS['Alto risco']} dias · "
@@ -341,11 +342,12 @@ class AssistenteLocal:
             return Resposta("Não há previsões para montar o plano.", intencao="plano")
         if not e.filtros:
             plano = plano[plano["classificacao_risco"] != "Normal"] if (plano["classificacao_risco"] != "Normal").any() else plano
-        linhas = ["Plano de manutenção sugerido, por prioridade de risco:"]
+        linhas = ["Plano de manutenção sugerido, por prioridade (risco + criticidade):"]
         for r in plano.itertuples():
-            linhas.append(f"- {ICONES.get(r.classificacao_risco, '')} **{r.equipamento}** — {pct(r.risco_falha)} → {r.prazo}")
-        tabela = plano.rename(columns={"equipamento": "Equipamento", "risco_falha": "Risco (%)",
-                                       "classificacao_risco": "Status", "prazo": "Prazo"})
+            linhas.append(f"- **{r.equipamento}** — {r.classificacao_risco}, índice {indice(r.risco_falha)} → {r.prazo}")
+        tabela = plano[["equipamento", "risco_falha", "classificacao_risco", "prioridade", "prazo"]].rename(
+            columns={"equipamento": "Equipamento", "risco_falha": "Índice de risco", "classificacao_risco": "Status",
+                     "prioridade": "Prioridade", "prazo": "Prazo"})
         return Resposta("\n".join(linhas), tabela=tabela, intencao="plano",
                         sugestoes=[f"O que devo fazer com o {plano.iloc[0]['equipamento']}?", "Me dê um relatório geral"])
 
@@ -358,10 +360,10 @@ class AssistenteLocal:
         for m in metricas:
             valor = info.get(m)
             if valor is None and m == "mtbf_horas":
-                linhas.append(f"- **MTBF**: não calculável (poucas falhas)")
+                linhas.append("- **MTBF**: não calculável (poucas falhas)")
                 continue
             if valor is None and m == "mttr_horas":
-                linhas.append(f"- **MTTR**: não calculável (sem falhas)")
+                linhas.append("- **MTTR**: não calculável (sem falhas)")
                 continue
             if m in visao.columns and visao[m].notna().sum() > 1 and valor is not None:
                 media = visao[m].mean()
@@ -405,7 +407,7 @@ class AssistenteLocal:
         grafico = None
         if "risco_falha" in df.columns:
             grafico = Grafico("barra", df[["equipamento", "risco_falha"]], "equipamento", "risco_falha",
-                              "Risco de falha (%)", unidade="%")
+                              "Índice de risco (0–100)", unidade="índice")
         return Resposta("\n".join(linhas), tabela=tabela, grafico=grafico, intencao="comparar",
                         sugestoes=[f"O que devo fazer com o {tags[0]}?", f"Por que o {tags[0]} está em risco?"])
 
@@ -422,11 +424,11 @@ class AssistenteLocal:
         titulo = f"Os {len(df)} {rotulo_ordem} em **{meta.nome}**" + (f" ({desc})" if desc else "") + ":"
         linhas = [titulo]
         for i, r in enumerate(df.itertuples(), 1):
-            extra = f" — {ICONES.get(r.classificacao_risco, '')} {r.classificacao_risco}" \
+            extra = f" — {r.classificacao_risco}" \
                 if hasattr(r, "classificacao_risco") and isinstance(r.classificacao_risco, str) else ""
             linhas.append(f"{i}. **{r.equipamento}**: {formatar_valor(metrica, getattr(r, metrica))}{extra}")
         tabela = df.rename(columns={"equipamento": "Equipamento", "area": "Área", metrica: cap(meta.nome),
-                                    "classificacao_risco": "Status", "risco_falha": "Risco (%)"})
+                                    "classificacao_risco": "Status", "risco_falha": "Índice de risco"})
         grafico = Grafico("barra_h", df, "equipamento", metrica, cap(meta.nome),
                           cor="classificacao_risco" if "classificacao_risco" in df.columns else None,
                           unidade=meta.unidade)
@@ -466,10 +468,9 @@ class AssistenteLocal:
         desc = _descrever_filtros(filtros)
         if not filtros:
             por_status = self.base.resumo_kpis().get("por_status", {})
-            partes = " · ".join(f"{ICONES[s]} {s}: {por_status.get(s, 0)}" for s in ORDEM_STATUS)
+            partes = " · ".join(f"{s}: {por_status.get(s, 0)}" for s in ORDEM_STATUS)
             return Resposta(f"São **{total} equipamentos** monitorados.\n\n{partes}", intencao="contagem")
-        lista = self.base.filtrar(filtros)
-        nomes = ", ".join(lista.sort_values("risco_falha", ascending=False)["equipamento"]) if total else ""
+        nomes = ", ".join(self.base.priorizar(filtros)["equipamento"]) if total else ""
         texto = f"**{total}** equipamento(s) {desc}" + (f": {nomes}." if nomes else ".")
         return Resposta(texto, intencao="contagem")
 
@@ -477,7 +478,7 @@ class AssistenteLocal:
         filtros = dict(e.filtros)
         if not filtros.get("classificacao_risco"):
             filtros["classificacao_risco"] = ["Crítico", "Alto risco", "Atenção"]
-        df = self.base.filtrar(filtros).sort_values("risco_falha", ascending=False)
+        df = self.base.priorizar(filtros)
         desc = _descrever_filtros({k: v for k, v in filtros.items() if k != "classificacao_risco"})
         if len(df) == 0:
             return Resposta("Nenhuma máquina precisa de atenção agora" + (f" ({desc})" if desc else "")
@@ -493,22 +494,22 @@ class AssistenteLocal:
             fatores = ", ".join(nome_fator(f) for f in str(r.principais_fatores).split(";")) \
                 if isinstance(getattr(r, "principais_fatores", None), str) else "não disponível"
             area = r.area if isinstance(getattr(r, "area", None), str) else "área não identificada"
-            linhas.append(f"- {ICONES.get(r.classificacao_risco, '')} **{r.equipamento}** ({area}): "
-                          f"{pct(r.risco_falha)} — {r.classificacao_risco}. Fatores: {fatores}")
+            linhas.append(f"- **{r.equipamento}** ({area}): {r.classificacao_risco}, "
+                          f"índice {indice(r.risco_falha)}. Fatores: {fatores}")
         grafico = Grafico("barra_h", df[["equipamento", "risco_falha", "classificacao_risco"]], "equipamento",
-                          "risco_falha", "Risco de falha (%)", cor="classificacao_risco", unidade="%")
+                          "risco_falha", "Índice de risco (0–100)", cor="classificacao_risco", unidade="índice")
         return Resposta("\n".join(linhas), grafico=grafico, intencao="lista_atencao",
                         sugestoes=[f"O que devo fazer com o {df.iloc[0]['equipamento']}?", "Monte o plano de manutenção",
                                    f"Por que o {df.iloc[0]['equipamento']} está em risco?"])
 
     def _lista(self, e: Entendimento) -> Resposta:
-        df = self.base.filtrar(e.filtros or None).sort_values("risco_falha", ascending=False)
+        df = self.base.priorizar(e.filtros or None)
         desc = _descrever_filtros(e.filtros)
         if len(df) == 0:
             return Resposta("Nenhum equipamento encontrado" + (f" {desc}" if desc else "") + ".", intencao="lista")
         linhas = [f"Equipamentos{(' ' + desc) if desc else ''} ({len(df)}):"]
         for r in df.itertuples():
-            linhas.append(f"- {ICONES.get(r.classificacao_risco, '')} **{r.equipamento}** — {pct(r.risco_falha)} ({r.classificacao_risco})")
+            linhas.append(f"- **{r.equipamento}** — {r.classificacao_risco}, índice {indice(r.risco_falha)}")
         return Resposta("\n".join(linhas), intencao="lista",
                         sugestoes=[f"Qual o risco do {df.iloc[0]['equipamento']}?"])
 
@@ -520,8 +521,11 @@ class AssistenteLocal:
         for m in e.metricas:
             if m == "custo_total" and resumo.get("custo_total") is not None:
                 frases.append(f"O custo total de manutenção{sufixo} é **{brl(resumo['custo_total'])}**.")
-                if resumo.get("custo_corretiva") is not None and not e.periodo:
-                    frases.append(f"Corretiva: {brl(resumo['custo_corretiva'])} · Preventiva: {brl(resumo['custo_preventiva'])}.")
+                tipos = self.base.custos_por_tipo(e.filtros or None, e.periodo)
+                if len(tipos):
+                    partes = [f"{t}: {brl(c)} ({p_})" for t, c, p_ in
+                              zip(tipos["tipo"], tipos["custo"], pct_100(tipos["pct_custo"]))]
+                    frases.append("Por tipo — " + " · ".join(partes) + ".")
             elif m in ("custo_corretiva", "custo_preventiva"):
                 if e.periodo:
                     df = self.base._historico_filtrado(e.filtros or None, e.periodo)
@@ -534,17 +538,19 @@ class AssistenteLocal:
             elif m == "numero_falhas" and resumo.get("falhas") is not None:
                 frases.append(f"Foram registradas **{num(resumo['falhas'])} falhas**{sufixo}.")
             elif m == "mtbf_horas":
-                frases.append(f"O MTBF médio{sufixo} é de **{horas(resumo['mtbf_medio'])}**."
-                              if resumo.get("mtbf_medio") is not None else "Não há falhas suficientes para calcular o MTBF médio.")
+                frases.append(f"O MTBF da planta{sufixo} é de **{horas(resumo['mtbf_planta'])}** "
+                              "(horas em operação ÷ número de falhas)."
+                              if resumo.get("mtbf_planta") is not None else "Não há falhas suficientes para calcular o MTBF.")
             elif m == "mttr_horas":
-                frases.append(f"O MTTR médio{sufixo} é de **{horas(resumo['mttr_medio'], 1)}**."
-                              if resumo.get("mttr_medio") is not None else "Não há falhas suficientes para calcular o MTTR médio.")
-            elif m == "disponibilidade_pct" and resumo.get("disponibilidade_media") is not None:
-                frases.append(f"A disponibilidade média{sufixo} é de **{pct(resumo['disponibilidade_media'], 1)}**.")
+                frases.append(f"O MTTR da planta{sufixo} é de **{horas(resumo['mttr_planta'], 1)}** "
+                              "(horas paradas ÷ número de falhas)."
+                              if resumo.get("mttr_planta") is not None else "Não há falhas suficientes para calcular o MTTR.")
+            elif m == "disponibilidade_pct" and resumo.get("disponibilidade_planta") is not None:
+                frases.append(f"A disponibilidade da planta{sufixo} é de **{pct(resumo['disponibilidade_planta'], 1)}**.")
             elif m == "downtime_total_horas" and resumo.get("downtime") is not None:
                 frases.append(f"O downtime total acumulado{sufixo} é de **{horas(resumo['downtime'], 1)}**.")
             elif m == "risco_falha" and resumo.get("risco_medio") is not None:
-                frases.append(f"O risco médio de falha{sufixo} é de **{pct(resumo['risco_medio'])}**.")
+                frases.append(f"O índice de risco médio{sufixo} é de **{num(resumo['risco_medio'])}** (escala 0–100).")
             elif METRICAS.get(m) and METRICAS[m].fonte == "sensor":
                 df = self.base.filtrar(e.filtros or None)
                 if m in df.columns:
@@ -570,7 +576,7 @@ class AssistenteLocal:
             linhas.append(f"- **{r.componente}**: {num(r.falhas)} falhas ({pct(r.falhas / total * 100)})"
                           + (f" — {brl(r.custo)}" if hasattr(r, "custo") else ""))
         top = df.iloc[0]
-        linhas.append(f"\n➡️ O **{top['componente']}** responde por {pct(top['falhas'] / total * 100)} das falhas. "
+        linhas.append(f"\nO **{top['componente']}** responde por {pct(top['falhas'] / total * 100)} das falhas. "
                       "Bom candidato para análise de causa raiz e estoque de peças.")
         grafico = Grafico("barra", df.head(8), "componente", "falhas", "Falhas por componente")
         return Resposta("\n".join(linhas), tabela=df.rename(columns={"componente": "Componente", "falhas": "Falhas",
@@ -595,7 +601,7 @@ class AssistenteLocal:
             leitura = "estável"
         else:
             leitura = "em alta" if variacao > 0 else "em queda"
-        alerta = " ⚠️" if (variacao > 5 and meta.maior_e_pior) else ""
+        alerta = " (piorando)" if (variacao > 5 and meta.maior_e_pior) else ""
         pico = serie.loc[serie[metrica].idxmax()]
         texto = (f"Tendência de **{meta.nome}** {alvo} ({'mensal' if freq == 'M' else 'trimestral' if freq == 'Q' else 'anual'}): "
                  f"**{leitura}**{alerta} — {'+' if variacao >= 0 else ''}{num(variacao, 0)}% nos últimos períodos "
@@ -625,11 +631,46 @@ class AssistenteLocal:
                         sugestoes=["Monte o plano de manutenção", "Quais componentes mais falham?"])
 
 
+def sugestoes_iniciais(base: BaseConhecimento, n: int = 9) -> list[str]:
+    """Perguntas sugeridas montadas a partir dos dados que a pessoa está
+    vendo (já filtrados), para nunca sugerir um equipamento fora do filtro."""
+    sug = []
+    pri = base.priorizar()
+    if len(pri):
+        t1 = pri.iloc[0]["equipamento"]
+        sug.append("Quais máquinas precisam de atenção?")
+        sug.append(f"Qual o risco do {t1} e por quê?")
+        sug.append(f"O que devo fazer com o {t1}?")
+        if len(pri) >= 2:
+            sug.append(f"Compare {t1} e {pri.iloc[1]['equipamento']}")
+        tipo = pri.iloc[0].get("tipo_equipamento")
+        if isinstance(tipo, str):
+            sug.append(f"Quais {plural(tipo)} estão em alto risco?")
+        sug.append(f"Como evoluiu a vibração do {t1}?")
+        area = pri.iloc[0].get("area")
+        if isinstance(area, str):
+            sug.append(f"Quais componentes mais falham na área {area}?")
+        if base.valores_unicos("area") and len(base.valores_unicos("area")) > 1:
+            sug.append("Qual o pior MTBF por área?")
+        data_ref = base.data_mais_recente()
+        if data_ref is not None and not pd.isna(data_ref):
+            sug.append(f"Top 3 com mais falhas em {data_ref.year}")
+        sug.append("Monte o plano de manutenção")
+    sug += ["Quanto gastamos com corretiva nos últimos 6 meses?", "Me dê um relatório geral"]
+    vistos, unicas = set(), []
+    for x in sug:
+        if x not in vistos:
+            vistos.add(x)
+            unicas.append(x)
+    return unicas[:n]
+
+
 def gerar_relatorio_executivo(base: BaseConhecimento) -> str:
     """Relatório executivo em texto simples (também usado no botão de
     download do dashboard)."""
     resumo = base.resumo_kpis()
-    if resumo.get("equipamentos", 0) == 0 or "disponibilidade_media" not in resumo:
+    disponibilidade = resumo.get("disponibilidade_planta", resumo.get("disponibilidade_media_equip"))
+    if resumo.get("equipamentos", 0) == 0 or disponibilidade is None:
         return "Ainda não há indicadores calculados. Rode o pipeline (python main.py) primeiro."
     alertas = base.dados.get("alertas", pd.DataFrame())
     linhas = [
@@ -637,27 +678,28 @@ def gerar_relatorio_executivo(base: BaseConhecimento) -> str:
         f"Gerado em: {datetime.now().strftime('%d/%m/%Y %H:%M')}",
         "=" * 50,
         f"Equipamentos monitorados: {resumo['equipamentos']}",
-        f"Disponibilidade média: {pct(resumo['disponibilidade_media'], 1)}",
+        f"Disponibilidade da planta: {pct(disponibilidade, 1)}",
     ]
-    if resumo.get("mtbf_medio") is not None:
-        linhas.append(f"MTBF médio: {horas(resumo['mtbf_medio'])}")
-    if resumo.get("mttr_medio") is not None:
-        linhas.append(f"MTTR médio: {horas(resumo['mttr_medio'], 1)}")
+    if resumo.get("mtbf_planta") is not None:
+        linhas.append(f"MTBF da planta: {horas(resumo['mtbf_planta'])} (horas em operação ÷ falhas)")
+    if resumo.get("mttr_planta") is not None:
+        linhas.append(f"MTTR da planta: {horas(resumo['mttr_planta'], 1)} (horas paradas ÷ falhas)")
     if resumo.get("falhas") is not None:
         linhas.append(f"Total de falhas registradas: {num(resumo['falhas'])}")
     if resumo.get("custo_total") is not None:
         linhas.append(f"Custo total de manutenção: {brl(resumo['custo_total'])}")
     if resumo.get("downtime") is not None:
         linhas.append(f"Downtime total: {horas(resumo['downtime'], 1)}")
-    if resumo.get("pct_corretiva") is not None:
-        linhas.append(f"Manutenções corretivas: {pct(resumo['pct_corretiva'])} do total")
-    linhas += ["", "EQUIPAMENTOS EM RISCO (Alto risco ou Crítico):"]
+    if resumo.get("pct_corretiva_ordens") is not None:
+        linhas.append(f"Manutenções corretivas: {pct(resumo['pct_corretiva_ordens'])} das ordens e "
+                      f"{pct(resumo['pct_corretiva_custo'])} do custo")
+    linhas += ["", "EQUIPAMENTOS EM RISCO (Alto risco ou Crítico), por ordem de prioridade:"]
     criticos = base.criticos()
     if len(criticos) == 0:
         linhas.append("  Nenhum equipamento em risco alto ou crítico no momento.")
     else:
         for r in criticos.itertuples():
-            linhas.append(f"  - {r.equipamento}: {pct(r.risco_falha)} ({r.classificacao_risco})")
+            linhas.append(f"  - {r.equipamento}: índice {indice(r.risco_falha)} ({r.classificacao_risco})")
     linhas += ["", f"ALERTAS ATIVOS: {len(alertas)}"]
     if len(alertas):
         for r in alertas.sort_values("prioridade", ascending=False).head(5).itertuples():

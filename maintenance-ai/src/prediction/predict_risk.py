@@ -39,6 +39,25 @@ def get_latest_model_path() -> Path:
     return modelos[-1]
 
 
+def metadados_modelo_em_uso() -> dict | None:
+    """Metadados do modelo que as previsões usam de fato (o .pkl mais recente).
+
+    Não basta pegar o _metadata.json mais recente: ele pode ter vindo de
+    outra máquina pelo Git, sem o .pkl correspondente.
+    """
+    try:
+        caminho = get_latest_model_path()
+    except FileNotFoundError:
+        return None
+    meta_path = Path(str(caminho).replace(".pkl", "_metadata.json"))
+    if not meta_path.exists():
+        return None
+    with open(meta_path, encoding="utf-8") as f:
+        meta = json.load(f)
+    meta["arquivo_modelo"] = str(caminho)
+    return meta
+
+
 def classify_risk(pct: float) -> str:
     for label, (low, high) in RISK_THRESHOLDS.items():
         if low <= pct < high:

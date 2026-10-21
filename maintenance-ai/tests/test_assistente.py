@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from src.assistant import Assistente, AssistenteLocal
+from src.assistant import MODELO_PADRAO, MODELOS, Assistente, AssistenteLocal
 from src.assistant.formatacao import brl, num
 from src.assistant.nlu import corrigir_digitacao, entender, normalizar
 
@@ -101,7 +101,9 @@ def test_lista_atencao_ordenada(assistente):
 
 def test_status_com_posicao_no_ranking(assistente):
     r = assistente.responder("Qual o risco do P-101?")
-    assert "85%" in r.texto and "Crítico" in r.texto and "1º maior risco" in r.texto
+    # o risco é um índice (0–100), não uma porcentagem
+    assert "índice de risco **85**" in r.texto and "85%" not in r.texto
+    assert "Crítico" in r.texto and "1º maior risco" in r.texto
 
 
 def test_explicar_risco_mostra_fatores(assistente):
@@ -196,44 +198,112 @@ def test_sem_dados_nao_quebra():
 # --- modo híbrido / IA -----------------------------------------------------
 
 class ClienteFalso:
-    """Simula a API: primeiro pede a ferramenta status_equipamento, depois responde."""
+    """Simula a API da Groq: primeiro pede a ferramenta status_equipamento,
+    depois responde em texto."""
 
     def __init__(self):
         self.chamadas = 0
-        self.messages = self
+        self.chat = SimpleNamespace(completions=self)
+        self.modelos_usados = []
+
+    @staticmethod
+    def _resposta(msg):
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+
+    def create(self, **kwargs):
+        self.chamadas += 1
+        self.modelos_usados.append(kwargs["model"])
+        assert kwargs["messages"][0]["role"] == "system"
+        assert kwargs["tools"][0]["type"] == "function"
+        assert "parameters" in kwargs["tools"][0]["function"]
+        if self.chamadas == 1:
+            chamada = SimpleNamespace(
+                id="t1", type="function",
+                function=SimpleNamespace(name="status_equipamento", arguments='{"tag": "P-101"}'))
+            return self._resposta(SimpleNamespace(content=None, tool_calls=[chamada]))
+        ultima = kwargs["messages"][-1]
+        assert ultima["role"] == "tool" and ultima["tool_call_id"] == "t1"
+        assert "85" in ultima["content"]  # o resultado da ferramenta veio dos dados locais
+        return self._resposta(SimpleNamespace(content="O P-101 está com 85% de risco.", tool_calls=[]))
+
+
+class ClienteArgumentoInvalido(ClienteFalso):
+    """Na Groq os argumentos chegam como texto JSON. Se vierem quebrados, o
+    erro volta para o modelo em vez de derrubar a resposta."""
 
     def create(self, **kwargs):
         self.chamadas += 1
         if self.chamadas == 1:
-            bloco = SimpleNamespace(type="tool_use", id="t1", name="status_equipamento", input={"tag": "P-101"})
-            return SimpleNamespace(stop_reason="tool_use", content=[bloco])
-        resultado = kwargs["messages"][-1]["content"][0]["content"]
-        assert "85" in resultado  # o resultado da ferramenta veio dos dados locais
-        return SimpleNamespace(stop_reason="end_turn",
-                               content=[SimpleNamespace(type="text", text="O P-101 está com 85% de risco.")])
+            chamada = SimpleNamespace(
+                id="t1", type="function",
+                function=SimpleNamespace(name="status_equipamento", arguments="{tag: P-101"))
+            return self._resposta(SimpleNamespace(content=None, tool_calls=[chamada]))
+        assert "Erro ao consultar" in kwargs["messages"][-1]["content"]
+        return self._resposta(SimpleNamespace(content="Não consegui consultar esse equipamento.", tool_calls=[]))
 
 
 class ClienteQuebrado:
     def __init__(self):
-        self.messages = self
+        self.chat = SimpleNamespace(completions=self)
 
     def create(self, **kwargs):
         raise RuntimeError("sem conexão")
 
 
 def test_modo_ia_usa_ferramentas(dados):
-    a = Assistente(dados, cliente_ia=ClienteFalso())
+    cliente = ClienteFalso()
+    a = Assistente(dados, cliente_ia=cliente)
     assert a.modo == "ia"
     r = a.responder("Como está o P-101?")
     assert r.fonte == "ia" and "85%" in r.texto
+    assert cliente.modelos_usados[0] == MODELO_PADRAO
+
+
+def test_modo_ia_aceita_modelo_escolhido(dados):
+    cliente = ClienteFalso()
+    modelo = [m for m in MODELOS if m != MODELO_PADRAO][0]
+    Assistente(dados, cliente_ia=cliente, modelo=modelo).responder("Como está o P-101?")
+    assert cliente.modelos_usados[0] == modelo
+
+
+def test_modo_ia_trata_argumentos_invalidos(dados):
+    r = Assistente(dados, cliente_ia=ClienteArgumentoInvalido()).responder("Como está o P-101?")
+    assert r.fonte == "ia"
 
 
 def test_modo_ia_cai_para_local_se_falhar(dados):
     a = Assistente(dados, cliente_ia=ClienteQuebrado())
     r = a.responder("Qual o risco do P-101?")
-    assert r.fonte == "local" and "85%" in r.texto and "modo local" in r.texto
+    assert r.fonte == "local" and "**85**" in r.texto and "modo local" in r.texto
+
+
+class ClienteModeloDesligado(ClienteFalso):
+    """Simula a Groq quando o modelo escolhido foi desligado (erro 404)."""
+
+    def create(self, **kwargs):
+        if kwargs["model"] == "modelo-desligado":
+            raise RuntimeError("Error code: 404 - {'error': {'message': 'The model `modelo-desligado` does not "
+                               "exist or you do not have access to it.', 'code': 'model_not_found'}}")
+        return super().create(**kwargs)
+
+
+def test_modo_ia_troca_de_modelo_se_o_escolhido_foi_desligado(dados):
+    cliente = ClienteModeloDesligado()
+    a = Assistente(dados, cliente_ia=cliente, modelo="modelo-desligado")
+    r = a.responder("Como está o P-101?")
+    assert r.fonte == "ia"
+    assert cliente.modelos_usados[0] == MODELO_PADRAO and a.ia.modelo == MODELO_PADRAO
 
 
 def test_sem_chave_usa_modo_local(dados, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     assert Assistente(dados).modo == "local"
+
+
+def test_textos_do_assistente_sem_emoji(assistente):
+    """Status aparece escrito, nunca como emoji."""
+    import re
+    emoji = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\uFE0F]")
+    for pergunta in ["oi", "Quais máquinas precisam de atenção?", "Qual o risco do P-101?", "Monte o plano de manutenção",
+                     "O que devo fazer com o P-101?", "Quantos equipamentos temos?", "Como evoluiu a vibração do P-101?"]:
+        assert not emoji.search(assistente.responder(pergunta).texto), pergunta

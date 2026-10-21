@@ -23,6 +23,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 
 from config.settings import RISK_THRESHOLDS
+from src.prediction.alerts import calcular_prioridade
 
 # ---------------------------------------------------------------------
 # Catálogo de métricas que o assistente entende
@@ -41,7 +42,7 @@ class Metrica:
 METRICAS: dict[str, Metrica] = {
     m.chave: m
     for m in [
-        Metrica("risco_falha", "risco de falha", "%", True, "previsao"),
+        Metrica("risco_falha", "índice de risco", "índice", True, "previsao"),
         Metrica("prioridade", "prioridade de atendimento", "", True, "alerta"),
         Metrica("mtbf_horas", "MTBF", "h", False, "indicador"),
         Metrica("mttr_horas", "MTTR", "h", True, "indicador"),
@@ -72,6 +73,14 @@ JANELA_AGENDAMENTO_DIAS = {
 }
 
 ORDEM_STATUS = ["Crítico", "Alto risco", "Atenção", "Normal"]
+
+# Ordem de exibição dos tipos de manutenção; tipos que não estiverem aqui
+# (ex.: "Inspeção de Rotina") aparecem depois, em ordem alfabética.
+ORDEM_TIPOS_MANUTENCAO = ["Preventiva", "Corretiva"]
+
+# Texto padrão para explicar o índice de risco onde ele aparecer.
+NOTA_RISCO = ("Índice de risco do modelo, de 0 a 100. Serve para ordenar quem olhar primeiro; "
+              "não é a probabilidade real de o equipamento falhar.")
 
 # Ações sugeridas por fator de risco. São orientações gerais de
 # manutenção; a decisão final é sempre do engenheiro responsável.
@@ -162,7 +171,7 @@ class BaseConhecimento:
         visao = juntar(visao, ind, [
             "area", "tipo_equipamento", "criticidade", "mtbf_horas", "mttr_horas", "disponibilidade_pct",
             "numero_falhas", "custo_total", "custo_corretiva", "custo_preventiva", "downtime_total_horas",
-            "n_corretivas", "n_preventivas",
+            "n_corretivas", "n_preventivas", "periodo_monitorado_dias",
         ])
         if not _vazio(alertas):
             al = alertas.sort_values("prioridade", ascending=False).drop_duplicates("equipamento")
@@ -180,7 +189,38 @@ class BaseConhecimento:
 
         if "risco_falha" in visao.columns and "classificacao_risco" not in visao.columns:
             visao["classificacao_risco"] = visao["risco_falha"].apply(classificar_risco)
+
+        # Prioridade de atendimento: a MESMA regra dos alertas
+        # (risco + peso da criticidade), calculada para todos os equipamentos.
+        if "risco_falha" in visao.columns:
+            crit = visao["criticidade"] if "criticidade" in visao.columns else pd.Series([None] * len(visao))
+            visao["prioridade"] = [calcular_prioridade(r, c) if pd.notna(r) else None
+                                   for r, c in zip(visao["risco_falha"], crit)]
+
+        # Custo total = soma de TODOS os tipos de manutenção do histórico
+        piv = self._custos_tipo_equip()
+        if not _vazio(piv):
+            total = piv.sum(axis=1).rename("custo_total_hist").reset_index()
+            visao = visao.merge(total, on="equipamento", how="left")
+            if "custo_total" not in visao.columns:
+                visao["custo_total"] = visao["custo_total_hist"]
+            visao = visao.drop(columns="custo_total_hist")
         return visao
+
+    def _custos_tipo_equip(self) -> pd.DataFrame:
+        """Tabela equipamento × tipo de manutenção com o custo de cada um."""
+        hist = self.historico
+        if _vazio(hist) or not {"tipo_manutencao", "custo_manutencao"} <= set(hist.columns):
+            return pd.DataFrame()
+        piv = hist.pivot_table(index="equipamento", columns="tipo_manutencao", values="custo_manutencao",
+                               aggfunc="sum", fill_value=0.0)
+        return piv[self._ordenar_tipos(piv.columns)]
+
+    @staticmethod
+    def _ordenar_tipos(tipos) -> list[str]:
+        tipos = [t for t in tipos if isinstance(t, str)]
+        return sorted(tipos, key=lambda t: (ORDEM_TIPOS_MANUTENCAO.index(t) if t in ORDEM_TIPOS_MANUTENCAO
+                                            else len(ORDEM_TIPOS_MANUTENCAO), t))
 
     # -----------------------------------------------------------------
     # Utilitários
@@ -277,39 +317,130 @@ class BaseConhecimento:
         cols = ["equipamento"] + [m for m in metricas if m in df.columns]
         return df[cols].reset_index(drop=True)
 
+    def _horas_monitoradas(self, df: pd.DataFrame, periodo: dict | None) -> float | None:
+        """Horas de calendário observadas, somadas entre os equipamentos."""
+        if not periodo and "periodo_monitorado_dias" in df.columns and df["periodo_monitorado_dias"].notna().any():
+            return float(df["periodo_monitorado_dias"].sum() * 24)
+        hist = self._historico_filtrado({"equipamentos": df["equipamento"].tolist()}, periodo)
+        if _vazio(hist) or "data" not in hist.columns:
+            return None
+        spans = hist.groupby("equipamento")["data"].agg(lambda d: max((d.max() - d.min()).days, 1))
+        return float(spans.sum() * 24)
+
     def resumo_kpis(self, filtros: dict | None = None, periodo: dict | None = None) -> dict:
+        """KPIs de um conjunto de equipamentos (a planta toda, ou um filtro).
+
+        Valores "da planta" usam totais, não a média dos equipamentos:
+          MTTR  = horas paradas ÷ número de falhas
+          MTBF  = horas em operação ÷ número de falhas
+          disponibilidade = horas em operação ÷ horas monitoradas
+        As médias simples por equipamento ficam em *_medio_equip.
+        """
         df = self.filtrar(filtros)
         resumo = {"equipamentos": len(df)}
         if _vazio(df):
             return resumo
-        if "disponibilidade_pct" in df.columns:
-            resumo["disponibilidade_media"] = df["disponibilidade_pct"].mean()
-        if "mtbf_horas" in df.columns and df["mtbf_horas"].notna().any():
-            resumo["mtbf_medio"] = df["mtbf_horas"].dropna().mean()
-        if "mttr_horas" in df.columns and df["mttr_horas"].notna().any():
-            resumo["mttr_medio"] = df["mttr_horas"].dropna().mean()
+        for chave, col in [("disponibilidade_media_equip", "disponibilidade_pct"),
+                           ("mtbf_medio_equip", "mtbf_horas"), ("mttr_medio_equip", "mttr_horas")]:
+            if col in df.columns and df[col].notna().any():
+                resumo[chave] = float(df[col].dropna().mean())
+
         if periodo and not _vazio(self.historico):
             hist = self._historico_filtrado(filtros, periodo)
-            resumo["falhas"] = int(hist["falhou"].sum()) if "falhou" in hist.columns else None
+            falhas = int(hist["falhou"].sum()) if "falhou" in hist.columns else None
+            downtime = float(hist["tempo_parada"].sum()) if "tempo_parada" in hist.columns else None
             resumo["custo_total"] = float(hist["custo_manutencao"].sum()) if "custo_manutencao" in hist.columns else None
-            resumo["downtime"] = float(hist["tempo_parada"].sum()) if "tempo_parada" in hist.columns else None
             resumo["periodo"] = periodo
         else:
-            for chave, col in [("falhas", "numero_falhas"), ("custo_total", "custo_total"),
-                               ("custo_corretiva", "custo_corretiva"), ("custo_preventiva", "custo_preventiva"),
-                               ("downtime", "downtime_total_horas")]:
-                if col in df.columns:
-                    resumo[chave] = float(df[col].sum())
-            if "falhas" in resumo:
-                resumo["falhas"] = int(resumo["falhas"])
-        if "n_corretivas" in df.columns and "n_preventivas" in df.columns:
-            total = df["n_corretivas"].sum() + df["n_preventivas"].sum()
-            resumo["pct_corretiva"] = df["n_corretivas"].sum() / total * 100 if total else None
+            falhas = int(df["numero_falhas"].sum()) if "numero_falhas" in df.columns else None
+            downtime = float(df["downtime_total_horas"].sum()) if "downtime_total_horas" in df.columns else None
+            if "custo_total" in df.columns:
+                resumo["custo_total"] = float(df["custo_total"].sum())
+        resumo["falhas"], resumo["downtime"] = falhas, downtime
+
+        horas_total = self._horas_monitoradas(df, periodo)
+        if horas_total and downtime is not None:
+            operacao = max(horas_total - downtime, 0)
+            resumo["horas_monitoradas"] = horas_total
+            resumo["disponibilidade_planta"] = operacao / horas_total * 100
+            if falhas:
+                resumo["mtbf_planta"] = operacao / falhas
+        if falhas and downtime is not None:
+            resumo["mttr_planta"] = downtime / falhas
+
+        tipos = self.custos_por_tipo(filtros, periodo)
+        if not _vazio(tipos):
+            resumo["custo_por_tipo"] = dict(zip(tipos["tipo"], tipos["custo"]))
+            resumo["ordens_por_tipo"] = dict(zip(tipos["tipo"], tipos["ordens"]))
+            resumo["ordens_total"] = int(tipos["ordens"].sum())
+            corr = tipos[tipos["tipo"] == "Corretiva"]
+            if len(corr):
+                resumo["pct_corretiva_ordens"] = float(corr["pct_ordens"].iloc[0])
+                resumo["pct_corretiva_custo"] = float(corr["pct_custo"].iloc[0])
+            for t, chave in [("Corretiva", "custo_corretiva"), ("Preventiva", "custo_preventiva")]:
+                if t in resumo["custo_por_tipo"]:
+                    resumo[chave] = float(resumo["custo_por_tipo"][t])
+
         if "classificacao_risco" in df.columns:
             resumo["por_status"] = df["classificacao_risco"].value_counts().to_dict()
         if "risco_falha" in df.columns:
             resumo["risco_medio"] = df["risco_falha"].mean()
         return resumo
+
+    # -----------------------------------------------------------------
+    # Custos por tipo de manutenção
+    # -----------------------------------------------------------------
+    @property
+    def tipos_manutencao(self) -> list[str]:
+        if not _vazio(self.historico) and "tipo_manutencao" in self.historico.columns:
+            return self._ordenar_tipos(self.historico["tipo_manutencao"].dropna().unique())
+        return [t for t in ORDEM_TIPOS_MANUTENCAO if f"custo_{t.lower()}" in self.visao.columns]
+
+    def custos_por_tipo(self, filtros: dict | None = None, periodo: dict | None = None) -> pd.DataFrame:
+        """Custo e número de ordens por tipo de manutenção. Os percentuais
+        somam 100% porque a base inclui TODOS os tipos."""
+        hist = self._historico_filtrado(filtros, periodo)
+        if not _vazio(hist) and {"tipo_manutencao", "custo_manutencao"} <= set(hist.columns):
+            df = hist.groupby("tipo_manutencao").agg(custo=("custo_manutencao", "sum"),
+                                                     ordens=("custo_manutencao", "size")).reset_index()
+            df = df.rename(columns={"tipo_manutencao": "tipo"})
+        else:  # sem histórico: usa os indicadores (só corretiva/preventiva + o restante)
+            vis = self.filtrar(filtros)
+            if _vazio(vis) or "custo_total" not in vis.columns:
+                return pd.DataFrame(columns=["tipo", "custo", "ordens", "pct_custo", "pct_ordens"])
+            linhas = []
+            for t in ORDEM_TIPOS_MANUTENCAO:
+                c, n = f"custo_{t.lower()}", f"n_{t.lower()}s"
+                if c in vis.columns:
+                    linhas.append({"tipo": t, "custo": vis[c].sum(), "ordens": vis[n].sum() if n in vis.columns else 0})
+            outros = vis["custo_total"].sum() - sum(x["custo"] for x in linhas)
+            if outros > 0.5:
+                linhas.append({"tipo": "Outros", "custo": outros, "ordens": 0})
+            df = pd.DataFrame(linhas)
+        if _vazio(df):
+            return pd.DataFrame(columns=["tipo", "custo", "ordens", "pct_custo", "pct_ordens"])
+        df["pct_custo"] = df["custo"] / df["custo"].sum() * 100 if df["custo"].sum() else 0.0
+        df["pct_ordens"] = df["ordens"] / df["ordens"].sum() * 100 if df["ordens"].sum() else 0.0
+        ordem = self._ordenar_tipos(df["tipo"])
+        return df.set_index("tipo").loc[ordem].reset_index()
+
+    def custos_por_equipamento(self, filtros: dict | None = None) -> pd.DataFrame:
+        """Custo de cada equipamento separado por tipo (colunas = tipos) e
+        o total, que é igual ao custo total mostrado na ficha."""
+        piv = self._custos_tipo_equip()
+        tags = self.filtrar(filtros)["equipamento"].tolist()
+        if _vazio(piv):
+            vis = self.filtrar(filtros)
+            cols = [c for c in ("custo_preventiva", "custo_corretiva") if c in vis.columns]
+            if not cols:
+                return pd.DataFrame()
+            piv = vis.set_index("equipamento")[cols].rename(columns=lambda c: c.replace("custo_", "").capitalize())
+            if "custo_total" in vis.columns:
+                piv["Outros"] = (vis.set_index("equipamento")["custo_total"] - piv.sum(axis=1)).clip(lower=0)
+        piv = piv[piv.index.isin(tags)].copy()
+        piv.columns.name = None
+        piv["total"] = piv.sum(axis=1)
+        return piv.sort_values("total", ascending=False).reset_index()
 
     def agrupar(self, dimensao: str = "area", metrica: str = "risco_falha",
                 periodo: dict | None = None) -> pd.DataFrame:
@@ -357,21 +488,32 @@ class BaseConhecimento:
             "imediato": classe == "Crítico",
         }
 
-    def plano_agendamento(self, filtros: dict | None = None, hoje: datetime | None = None) -> pd.DataFrame:
+    def priorizar(self, filtros: dict | None = None, status: list[str] | None = None,
+                  hoje: datetime | None = None) -> pd.DataFrame:
+        """ORDEM ÚNICA de atendimento, usada em todo o sistema (Visão geral,
+        Plano de manutenção, barra lateral e Assistente).
+
+        prioridade = risco + peso da criticidade (Alta +30, Média +15,
+        Baixa +5) — a mesma regra dos alertas. Empate: maior risco primeiro.
+        """
         df = self.filtrar(filtros)
-        if _vazio(df) or "classificacao_risco" not in df.columns:
-            return pd.DataFrame()
-        linhas = []
-        for tag in df.sort_values("risco_falha", ascending=False)["equipamento"]:
-            ag = self.agendamento(tag, hoje)
-            if ag:
-                linhas.append({
-                    "equipamento": tag,
-                    "risco_falha": ag["risco_falha"],
-                    "classificacao_risco": ag["classificacao_risco"],
-                    "prazo": "Imediato" if ag["imediato"] else f"até {ag['data_limite']}",
-                })
-        return pd.DataFrame(linhas)
+        if _vazio(df) or "prioridade" not in df.columns:
+            return pd.DataFrame(columns=list(df.columns) + ["dias", "data_limite", "prazo"])
+        if status:
+            df = df[df["classificacao_risco"].isin(status)]
+        df = df.sort_values(["prioridade", "risco_falha"], ascending=False).reset_index(drop=True)
+        hoje = hoje or datetime.now()
+        dias = df["classificacao_risco"].map(JANELA_AGENDAMENTO_DIAS).fillna(30).astype(int)
+        df["dias"] = dias
+        df["data_limite"] = [pd.Timestamp(hoje.date()) + pd.Timedelta(days=int(d)) for d in dias]
+        df["prazo"] = ["Imediato" if c == "Crítico" else f"até {d:%d/%m/%Y}"
+                       for c, d in zip(df["classificacao_risco"], df["data_limite"])]
+        return df
+
+    def plano_agendamento(self, filtros: dict | None = None, hoje: datetime | None = None) -> pd.DataFrame:
+        df = self.priorizar(filtros, hoje=hoje)
+        cols = ["equipamento", "risco_falha", "classificacao_risco", "prioridade", "dias", "data_limite", "prazo"]
+        return df[[c for c in cols if c in df.columns]].reset_index(drop=True) if len(df) else pd.DataFrame()
 
     def falhas_por_componente(self, tag: str | None = None, filtros: dict | None = None,
                               periodo: dict | None = None) -> pd.DataFrame:
@@ -448,5 +590,7 @@ class BaseConhecimento:
         return len(self.filtrar(filtros))
 
     def criticos(self) -> pd.DataFrame:
-        return self.filtrar({"classificacao_risco": ["Crítico", "Alto risco"]}).sort_values("risco_falha", ascending=False) \
-            if "classificacao_risco" in self.visao.columns else pd.DataFrame()
+        """Equipamentos em Crítico ou Alto risco, na ordem única de prioridade."""
+        if "classificacao_risco" not in self.visao.columns:
+            return pd.DataFrame()
+        return self.priorizar(status=["Crítico", "Alto risco"])

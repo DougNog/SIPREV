@@ -23,8 +23,8 @@ psycopg2-binary
 streamlit>=1.46
 plotly
 
-# Assistente: modo IA opcional (só usado se ANTHROPIC_API_KEY estiver definida)
-anthropic
+# Assistente: modo IA opcional (só usado se GROQ_API_KEY estiver definida)
+groq
 
 # Testes
 pytest

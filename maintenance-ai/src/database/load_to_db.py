@@ -10,6 +10,7 @@ Deve ser executado DEPOIS de todas as etapas anteriores do pipeline
 
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 
@@ -26,6 +27,7 @@ from src.database.db import (
     read_table,
     replace_table_from_dataframe,
 )
+from src.prediction.predict_risk import metadados_modelo_em_uso
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -67,6 +69,9 @@ def load_alertas(df_alertas: pd.DataFrame) -> pd.DataFrame:
 def load_modelos() -> pd.DataFrame:
     registros = []
     for meta_path in sorted(MODELS_DIR.glob("modelo_falha_v*_metadata.json")):
+        # só registra versões cujo modelo (.pkl) existe nesta máquina
+        if not Path(str(meta_path).replace("_metadata.json", ".pkl")).exists():
+            continue
         with open(meta_path, encoding="utf-8") as f:
             meta = json.load(f)
         registros.append({
@@ -101,7 +106,8 @@ def main() -> None:
     df_alertas = pd.read_csv(ALERTS_FILE)
     df_modelos = load_modelos()
 
-    modelo_versao = df_modelos.iloc[-1]["versao"] if len(df_modelos) > 0 else "desconhecida"
+    meta_em_uso = metadados_modelo_em_uso()
+    modelo_versao = meta_em_uso["versao"] if meta_em_uso else "desconhecida"
 
     replace_table_from_dataframe("equipamentos", load_equipamentos(df_processado))
     replace_table_from_dataframe("historico_manutencao", load_historico(df_processado))

@@ -38,3 +38,6 @@ Thumbs.db
 
 # chave de API do assistente (nunca versionar)
 .streamlit/secrets.toml
+
+# metadados de modelo: cada máquina gera os seus junto com o .pkl
+models/*_metadata.json

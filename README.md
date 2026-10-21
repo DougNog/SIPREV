@@ -129,7 +129,7 @@ O assistente funciona em **dois modos**:
 | Modo | Quando é usado | Características |
 |---|---|---|
 | **Local** | Padrão, sem configuração | Offline e sem custo. Os dados não saem do computador |
-| **IA (Claude)** | Quando há uma chave de API configurada | Entende qualquer pergunta e combina várias consultas. Os números continuam vindo dos dados do sistema |
+| **IA (Groq)** | Quando há uma chave de API configurada | Entende qualquer pergunta e combina várias consultas. Os números continuam vindo dos dados do sistema |
 
 Nos dois modos, **nenhum número é inventado**: toda resposta vem de consultas aos dados do pipeline. Se a IA falhar, o sistema responde automaticamente pelo modo local.
 
@@ -155,10 +155,19 @@ O modo local também entende continuações da conversa ("e a temperatura dele?"
 Crie o arquivo `maintenance-ai/.streamlit/secrets.toml`, que já está no `.gitignore` e nunca vai para o repositório:
 
 ```toml
-ANTHROPIC_API_KEY = "sua-chave-aqui"
+GROQ_API_KEY = "gsk_sua-chave-aqui"
 ```
 
-Ou defina a variável de ambiente `ANTHROPIC_API_KEY`. O uso da API tem custo por consulta.
+Ou defina a variável de ambiente `GROQ_API_KEY`. A chave é criada em [console.groq.com/keys](https://console.groq.com/keys) e aparece só uma vez, no momento da criação.
+
+No painel dá para escolher o modelo. Todos suportam chamada de ferramentas:
+
+| Modelo | Quando usar |
+|---|---|
+| `llama-3.3-70b-versatile` (padrão) | Equilíbrio entre qualidade e velocidade |
+| `openai/gpt-oss-120b` | Respostas mais elaboradas |
+| `openai/gpt-oss-20b` | O mais rápido |
+| `llama-3.1-8b-instant` | Leve, para perguntas simples |
 
 ---
 
@@ -288,7 +297,7 @@ São 78 testes automáticos. Eles cobrem geração e limpeza dos dados, variáve
 
 ## Tecnologias
 
-**Python** · Pandas · NumPy · Scikit-learn · XGBoost · Streamlit · Plotly · SQLite · Pytest · Anthropic API (opcional) · Power BI
+**Python** · Pandas · NumPy · Scikit-learn · XGBoost · Streamlit · Plotly · SQLite · Pytest · Groq API (opcional) · Power BI
 
 ---
 

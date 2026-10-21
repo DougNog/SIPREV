@@ -1,10 +1,10 @@
 """
 src/assistant/ia.py
 ======================
-Modo IA (opcional) do assistente, usando a API do Claude (Anthropic).
+Modo IA (opcional) do assistente, usando a API da Groq.
 
 Só é ativado quando existe uma chave de API configurada
-(variável de ambiente ANTHROPIC_API_KEY ou .streamlit/secrets.toml).
+(variável de ambiente GROQ_API_KEY ou .streamlit/secrets.toml).
 Sem chave, o dashboard usa o modo local automaticamente.
 
 Como funciona (tool use):
@@ -27,10 +27,26 @@ import os
 import pandas as pd
 
 from src.assistant.base import METRICAS, BaseConhecimento
-from src.assistant.local import ICONES
 from src.assistant.resposta import Grafico, Resposta
+from src.utils.logger import get_logger
 
-MODELO_PADRAO = "claude-sonnet-5"
+logger = get_logger(__name__)
+
+# Modelos da Groq que suportam chamada de ferramentas (tool use).
+# O rótulo é o que aparece no seletor do dashboard.
+# Modelos de produção da Groq (out/2026). Os Llama 3.3 70B e 3.1 8B foram
+# desligados pela Groq em 16/08/2026: https://console.groq.com/docs/deprecations
+MODELOS = {
+    "openai/gpt-oss-120b": "GPT-OSS 120B — respostas mais elaboradas",
+    "openai/gpt-oss-20b": "GPT-OSS 20B — mais rápido, para perguntas simples",
+}
+MODELO_PADRAO = "openai/gpt-oss-120b"
+
+
+def _modelo_indisponivel(exc: Exception) -> bool:
+    """Erro da Groq dizendo que o modelo não existe mais (ou nunca existiu)."""
+    texto = str(exc).lower()
+    return any(t in texto for t in ("model_not_found", "model_decommissioned", "does not exist", "decommissioned"))
 MAX_RODADAS_FERRAMENTAS = 6
 
 _METRICAS_ENUM = list(METRICAS.keys())
@@ -124,7 +140,16 @@ FERRAMENTAS = [
 
 
 def chave_api_configurada(api_key: str | None = None) -> str | None:
-    return api_key or os.environ.get("ANTHROPIC_API_KEY")
+    return api_key or os.environ.get("GROQ_API_KEY")
+
+
+def _ferramentas_openai() -> list[dict]:
+    """Converte FERRAMENTAS para o formato de function calling da Groq."""
+    return [
+        {"type": "function",
+         "function": {"name": f["name"], "description": f["description"], "parameters": f["input_schema"]}}
+        for f in FERRAMENTAS
+    ]
 
 
 def _df_para_json(df: pd.DataFrame, limite: int = 60) -> list[dict]:
@@ -156,8 +181,12 @@ class AssistenteIA:
         self.base = BaseConhecimento(dados)
         self.modelo = modelo or os.environ.get("MAINTENANCE_AI_MODELO", MODELO_PADRAO)
         if cliente is None:
-            import anthropic  # import tardio: só é necessário no modo IA
-            cliente = anthropic.Anthropic(api_key=chave_api_configurada(api_key))
+            import groq  # import tardio: só é necessário no modo IA
+
+            chave = chave_api_configurada(api_key)
+            if not chave:
+                raise RuntimeError("GROQ_API_KEY não configurada.")
+            cliente = groq.Groq(api_key=chave)
         self.cliente = cliente
 
     # -----------------------------------------------------------------
@@ -178,7 +207,12 @@ class AssistenteIA:
             "6. Em perguntas de acompanhamento ('e ele?', 'e a vibração?'), use o equipamento da conversa.\n\n"
             f"Contexto da planta: equipamentos {', '.join(b.tags)}; áreas {', '.join(b.valores_unicos('area'))}; "
             f"tipos {', '.join(b.valores_unicos('tipo_equipamento'))}. "
-            "Faixas de risco: Normal 0–30%, Atenção 30–60%, Alto risco 60–80%, Crítico 80–100%. "
+            "Faixas de risco: Normal 0–30, Atenção 30–60, Alto risco 60–80, Crítico 80–100. "
+            "O risco é um ÍNDICE do modelo (0–100), não a probabilidade real de falha: não diga 'X% de chance'. "
+            "Para dizer o que atender primeiro, use a ordem de prioridade (risco + peso da criticidade: "
+            "Alta +30, Média +15, Baixa +5), não só o risco. "
+            + (f"Ordem de prioridade atual: {', '.join(b.priorizar()['equipamento'].head(8))}. " if len(b.visao) else "")
+            + "Custos incluem todos os tipos de manutenção (preventiva, corretiva e inspeção). "
             + (f"O histórico vai até {data_ref.strftime('%d/%m/%Y')}. " if data_ref is not None and not pd.isna(data_ref) else "")
         )
 
@@ -189,10 +223,10 @@ class AssistenteIA:
         if periodo:
             periodo["rotulo"] = f"{periodo.get('inicio', '...')} a {periodo.get('fim', '...')}"
         if nome == "listar_equipamentos":
-            df = b.filtrar(filtros or None)
+            df = b.priorizar(filtros or None)
             cols = [c for c in ["equipamento", "area", "tipo_equipamento", "criticidade", "risco_falha",
-                                "classificacao_risco", "principais_fatores"] if c in df.columns]
-            return df[cols].sort_values("risco_falha", ascending=False), None
+                                "classificacao_risco", "prioridade", "prazo", "principais_fatores"] if c in df.columns]
+            return df[cols], None
         if nome == "status_equipamento":
             info = b.status_equipamento(args["tag"])
             return ({k: _limpar(v) for k, v in info.items()} if info else {"erro": "equipamento não encontrado"}), None
@@ -226,6 +260,34 @@ class AssistenteIA:
         return {"erro": f"ferramenta desconhecida: {nome}"}, None
 
     # -----------------------------------------------------------------
+    def _criar_resposta(self, mensagens: list[dict]):
+        """Chama a Groq. Se o modelo escolhido foi desligado, tenta os outros
+        modelos da lista antes de desistir (aí o painel cai para o modo local)."""
+        candidatos = [self.modelo] + [m for m in MODELOS if m != self.modelo]
+        erro = None
+        for modelo in candidatos:
+            parametros = dict(model=modelo, max_tokens=4000, temperature=0.2,
+                              tools=_ferramentas_openai(), messages=mensagens)
+            if modelo.startswith("openai/gpt-oss"):
+                # os GPT-OSS "pensam" antes de responder e esse raciocínio gasta tokens;
+                # esforço baixo deixa a resposta mais rápida e sobra espaço para o texto
+                parametros["reasoning_effort"] = "low"
+            try:
+                try:
+                    resp = self.cliente.chat.completions.create(**parametros)
+                except TypeError:  # biblioteca groq antiga, sem reasoning_effort
+                    parametros.pop("reasoning_effort", None)
+                    resp = self.cliente.chat.completions.create(**parametros)
+            except Exception as exc:
+                if not _modelo_indisponivel(exc):
+                    raise
+                logger.warning(f"Modelo {modelo} indisponível na Groq; tentando o próximo da lista.")
+                erro = exc
+                continue
+            self.modelo = modelo
+            return resp
+        raise erro
+
     def responder(self, pergunta: str, contexto: dict | None = None, historico: list[dict] | None = None) -> Resposta:
         mensagens = []
         for msg in (historico or [])[-8:]:
@@ -235,39 +297,43 @@ class AssistenteIA:
             mensagens.pop(0)
         mensagens.append({"role": "user", "content": pergunta})
 
+        mensagens.insert(0, {"role": "system", "content": self._prompt_sistema()})
+
         tabela, grafico, tags_usadas = None, None, []
         for _ in range(MAX_RODADAS_FERRAMENTAS):
-            resp = self.cliente.messages.create(
-                model=self.modelo, max_tokens=1500, system=self._prompt_sistema(),
-                tools=FERRAMENTAS, messages=mensagens,
-            )
-            if resp.stop_reason != "tool_use":
-                texto = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
+            resp = self._criar_resposta(mensagens)
+            msg = resp.choices[0].message
+            chamadas = msg.tool_calls or []
+            if not chamadas:
+                texto = (msg.content or "").strip()
                 return Resposta(texto or "Não consegui gerar uma resposta.", tabela=tabela, grafico=grafico,
                                 intencao="ia", fonte="ia", contexto={"tags": tags_usadas})
-            mensagens.append({"role": "assistant", "content": resp.content})
-            resultados = []
-            for bloco in resp.content:
-                if getattr(bloco, "type", "") != "tool_use":
-                    continue
+
+            mensagens.append({
+                "role": "assistant", "content": msg.content or "",
+                "tool_calls": [{"id": c.id, "type": "function",
+                                "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                               for c in chamadas],
+            })
+            for chamada in chamadas:
+                nome = chamada.function.name
                 try:
-                    resultado, graf = self._executar(bloco.name, dict(bloco.input or {}))
-                    if bloco.input and bloco.input.get("tag"):
-                        tags_usadas = [bloco.input["tag"]]
+                    args = json.loads(chamada.function.arguments or "{}")
+                    resultado, graf = self._executar(nome, args)
+                    if args.get("tag"):
+                        tags_usadas = [args["tag"]]
                     if isinstance(resultado, pd.DataFrame):
-                        if len(resultado) and bloco.name not in ("listar_equipamentos",):
+                        if len(resultado) and nome != "listar_equipamentos":
                             tabela = resultado
                         conteudo = json.dumps(_df_para_json(resultado), ensure_ascii=False, default=str)
                     else:
                         conteudo = json.dumps(resultado, ensure_ascii=False, default=str)
                     if graf is not None:
                         grafico = graf
-                    resultados.append({"type": "tool_result", "tool_use_id": bloco.id, "content": conteudo})
                 except Exception as exc:  # erro de consulta volta para o modelo, que pode tentar de novo
-                    resultados.append({"type": "tool_result", "tool_use_id": bloco.id,
-                                       "content": f"Erro ao consultar: {exc}", "is_error": True})
-            mensagens.append({"role": "user", "content": resultados})
+                    conteudo = f"Erro ao consultar: {exc}"
+                mensagens.append({"role": "tool", "tool_call_id": chamada.id, "name": nome, "content": conteudo})
         return Resposta("A pergunta exigiu consultas demais. Tente ser mais específico.", fonte="ia", intencao="ia")
 
 
-__all__ = ["AssistenteIA", "FERRAMENTAS", "chave_api_configurada", "ICONES"]
+__all__ = ["AssistenteIA", "FERRAMENTAS", "MODELOS", "MODELO_PADRAO", "chave_api_configurada"]

@@ -1,22 +1,32 @@
-# Tema visual do dashboard Maintenance AI.
-# Mesmos tokens de src/dashboard/theme.py: interface neutra (cinza aço e
-# azul de processo); cor forte só para anormalidades (padrão ISA-101).
+# Tema do painel Maintenance AI.
+# São os mesmos valores de src/dashboard/theme.py (cores, fontes e cantos).
+# Este arquivo controla os componentes nativos do Streamlit (botões, filtros,
+# tabelas, avisos); o theme.py controla os cards, indicadores e gráficos.
 [theme]
 base = "light"
-primaryColor = "#0F5C8C"
-backgroundColor = "#EEF1F4"
+primaryColor = "#2563EB"
+backgroundColor = "#F5F7FA"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#14212B"
-font = "sans serif"
-borderColor = "#D5DCE2"
-baseRadius = "6px"
+textColor = "#101828"
+borderColor = "#E4E7EC"
+dataframeBorderColor = "#E4E7EC"
+dataframeHeaderBackgroundColor = "#F9FAFB"
+showWidgetBorder = true
+baseRadius = "8px"
+buttonRadius = "8px"
+baseFontSize = 14
+# Fontes do Google Fonts; sem internet, o navegador usa as alternativas da lista
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap, 'Segoe UI', sans-serif"
+headingFont = "Barlow Semi Condensed:https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap, 'Arial Narrow', sans-serif"
+headingFontSizes = ["28px", "18px", "18px", "16px", "14px", "12px"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
 
 [theme.sidebar]
-backgroundColor = "#16232E"
-secondaryBackgroundColor = "#22323F"
-textColor = "#E8EEF2"
-primaryColor = "#8DB6D1"
-borderColor = "#2E4050"
+backgroundColor = "#0F172A"
+secondaryBackgroundColor = "#1E293B"
+textColor = "#E2E8F0"
+primaryColor = "#3B82F6"
+borderColor = "#334155"
 
 [server]
 headless = true

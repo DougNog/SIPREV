@@ -3,7 +3,7 @@ src/assistant
 ================
 Assistente de manutenção do Maintenance AI, em modo HÍBRIDO:
 
-  - Modo IA (Claude): ativado quando existe ANTHROPIC_API_KEY. Entende
+  - Modo IA (Groq): ativado quando existe GROQ_API_KEY. Entende
     perguntas livres e decide quais consultas fazer nos dados.
   - Modo local: sempre disponível, 100% offline e sem custo. É usado
     quando não há chave, quando o usuário escolhe "somente local" ou
@@ -19,7 +19,7 @@ Uso:
 from __future__ import annotations
 
 from src.assistant.base import BaseConhecimento
-from src.assistant.ia import AssistenteIA, chave_api_configurada
+from src.assistant.ia import MODELO_PADRAO, MODELOS, AssistenteIA, chave_api_configurada
 from src.assistant.local import EXEMPLOS_PERGUNTAS, AssistenteLocal, gerar_relatorio_executivo
 from src.assistant.resposta import Grafico, Resposta
 from src.utils.logger import get_logger
@@ -64,4 +64,4 @@ class Assistente:
 
 
 __all__ = ["Assistente", "AssistenteLocal", "AssistenteIA", "BaseConhecimento", "Resposta", "Grafico",
-           "EXEMPLOS_PERGUNTAS", "gerar_relatorio_executivo"]
+           "EXEMPLOS_PERGUNTAS", "gerar_relatorio_executivo", "MODELOS", "MODELO_PADRAO"]
