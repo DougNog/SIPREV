@@ -1,4 +1,4 @@
-# Sprint 1 — MVP do Maintenance AI
+# Sprint 1 — MVP do SIPREV (então chamado Maintenance AI)
 
 | Item | Detalhe |
 |---|---|

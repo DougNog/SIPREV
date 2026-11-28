@@ -1,6 +1,6 @@
 # PROJECT_STATUS.md
 
-Status do MVP do **Maintenance AI**. Atualizado a cada mudança relevante.
+Status do MVP do **SIPREV** (Sistema Inteligente de Previsão de Falhas, antes chamado Maintenance AI). Atualizado a cada mudança relevante.
 
 ## Funcionalidades concluídas
 

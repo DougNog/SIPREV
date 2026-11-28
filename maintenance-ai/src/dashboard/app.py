@@ -1,7 +1,7 @@
 """
 src/dashboard/app.py
 =======================
-Dashboard do Maintenance AI (Streamlit).
+Dashboard do SIPREV (Streamlit).
 
 Executar com:
     streamlit run src/dashboard/app.py
@@ -33,7 +33,7 @@ from src.dashboard.theme import CUSTOM_CSS, cor_status
 from src.database.db import read_table
 from src.prediction.predict_risk import metadados_modelo_em_uso
 
-st.set_page_config(page_title="Maintenance AI", page_icon=":material/precision_manufacturing:", layout="wide")
+st.set_page_config(page_title="SIPREV", page_icon=":material/precision_manufacturing:", layout="wide")
 
 TABELAS = {"equipamentos": "equipamentos", "historico": "historico_manutencao", "indicadores": "indicadores",
            "previsoes": "previsoes", "alertas": "alertas"}
@@ -114,8 +114,8 @@ def menu_lateral(paginas: dict, atual: str) -> None:
     """Marca + links das páginas. O link da página aberta ganha a classe
     "-ativo" (pela key do container) para o CSS destacá-lo."""
     sb = st.sidebar
-    sb.markdown("<div class='mai-marca'>Maintenance AI</div>"
-                "<div class='mai-marca-sub'>Inteligência de manutenção</div>", unsafe_allow_html=True)
+    sb.markdown("<div class='mai-marca'>SIPREV</div>"
+                "<div class='mai-marca-sub'>Sistema Inteligente de Previsão de Falhas</div>", unsafe_allow_html=True)
     menu = sb.container(key="mai-nav")
     for nome, pagina in paginas.items():
         chave = f"mai-nav-{pagina.url_path or 'inicio'}" + ("-ativo" if nome == atual else "")
@@ -146,7 +146,7 @@ def main() -> None:
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
     if not DATABASE_FILE.exists():
-        st.sidebar.markdown("<div class='mai-marca'>Maintenance AI</div>", unsafe_allow_html=True)
+        st.sidebar.markdown("<div class='mai-marca'>SIPREV</div>", unsafe_allow_html=True)
         st.warning("Banco de dados não encontrado. Rode o pipeline primeiro:\n\n```powershell\npython main.py\n```")
         st.stop()
 

@@ -1,7 +1,7 @@
 """
 src/assistant
 ================
-Assistente de manutenção do Maintenance AI, em modo HÍBRIDO:
+Assistente de manutenção do SIPREV, em modo HÍBRIDO:
 
   - Modo IA (Groq): ativado quando existe GROQ_API_KEY. Entende
     perguntas livres e decide quais consultas fazer nos dados.

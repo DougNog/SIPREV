@@ -1,6 +1,16 @@
 # Como iniciar o projeto
 
-Guia rápido para rodar o Maintenance AI do zero nesta máquina.
+Guia rápido para rodar o SIPREV do zero nesta máquina.
+
+---
+
+## Jeito mais fácil
+
+Dê dois cliques em **`iniciar.bat`**, nesta pasta. Ele instala o Python (se
+faltar), cria o `.venv`, instala as bibliotecas, roda o pipeline, pede a chave
+da Groq uma vez por computador e abre o painel em http://localhost:8501.
+
+O passo a passo abaixo é o mesmo processo feito à mão.
 
 ---
 
@@ -108,14 +118,19 @@ streamlit run src/dashboard/app.py
 
 ## Assistente com IA (opcional)
 
-O assistente funciona offline por padrão. Para ligar o modo IA, a chave da
-Groq precisa estar em `maintenance-ai\.streamlit\secrets.toml`:
+O assistente funciona offline por padrão. Para ligar o modo IA, o jeito mais
+simples é deixar o `iniciar.bat` pedir a chave da Groq: ele pede uma vez por
+computador e a salva no Windows (variável `GROQ_API_KEY`). Também dá para
+salvar à mão:
 
-```toml
-GROQ_API_KEY = "gsk_..."
+```powershell
+setx GROQ_API_KEY "gsk_..."
 ```
 
-Esse arquivo está no `.gitignore` e não vai para o GitHub. A chave é criada
+Outra opção é o arquivo `maintenance-ai\.streamlit\secrets.toml`: tire o `#`
+da linha `GROQ_API_KEY` e cole a chave. Não deixe a linha ativa com aspas
+vazias, porque isso desliga a IA. Esse arquivo está no `.gitignore` e não vai
+para o GitHub. A chave é criada
 em https://console.groq.com/keys e aparece só uma vez, no momento da criação.
 
 Com a chave no lugar, abra a página **Assistente** do painel. A IA já vem

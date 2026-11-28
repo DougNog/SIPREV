@@ -1,4 +1,6 @@
-# Maintenance AI — Inteligência de Manutenção Industrial
+# SIPREV — Sistema Inteligente de Previsão de Falhas
+
+> Antes chamado **Maintenance AI**. O código continua na pasta `maintenance-ai/`.
 
 Sistema que usa **Machine Learning** para prever quais equipamentos de uma fábrica têm mais chance de falhar. Assim, a manutenção pode ser planejada **antes** da quebra.
 
@@ -95,6 +97,28 @@ Clicar em um equipamento no quadro da planta ou na barra lateral abre a ficha de
 
 ## Como rodar
 
+### Jeito mais fácil: `iniciar.bat`
+
+Clone o repositório e dê dois cliques em **`iniciar.bat`**, na raiz. Ele faz tudo sozinho:
+
+1. instala o Python 3.12 se não houver um Python 3.10+ (pelo winget ou pelo instalador oficial do python.org);
+2. cria o ambiente virtual `.venv` (ou recria, se estiver quebrado);
+3. instala as bibliotecas, e reinstala sempre que o `requirements.txt` mudar;
+4. confere se todas carregam e instala o Visual C++ Redistributable se faltar;
+5. roda o pipeline se o banco ou o modelo ainda não existirem;
+6. pede a chave da Groq **uma vez por computador** (opcional, veja [Assistente](#assistente-de-manutenção));
+7. abre o painel em **http://localhost:8501**.
+
+A primeira execução leva alguns minutos e precisa de internet. Nas próximas, o painel abre direto.
+
+```powershell
+.\iniciar.bat            # normal
+.\iniciar.bat retrain    # treina o modelo de novo antes de abrir
+.\iniciar.bat pipeline   # roda o pipeline completo antes de abrir
+```
+
+### Passo a passo manual
+
 Pré-requisitos: **Python 3.10 a 3.13** (recomendado 3.12) e Windows com PowerShell. O painel precisa do **Streamlit 1.49 ou mais novo**.
 
 ```powershell
@@ -134,6 +158,8 @@ python main.py --skip-generate  # não gera dados sintéticos (use com dados rea
 - **`"theme.xxx" is not a valid config option`:** o Streamlit instalado é mais antigo que o necessário. Atualize com `pip install -U streamlit`.
 - **`model_not_found` no terminal ao usar a IA:** a Groq desligou o modelo escolhido. O assistente já tenta o próximo modelo da lista sozinho; se a mensagem continuar, veja os modelos atuais em [console.groq.com/docs/models](https://console.groq.com/docs/models).
 - **Atalho:** se o comando `streamlit` não for encontrado, use `python -m streamlit run src/dashboard/app.py`.
+- **IA não conecta ("Connection error" ou `CERTIFICATE_VERIFY_FAILED`):** antivírus que inspecionam HTTPS (Avast, Kaspersky…) e proxies de empresa ou faculdade trocam o certificado das conexões. O projeto usa o pacote `truststore` para confiar nos certificados do Windows; confira se ele está instalado (`pip install -r requirements.txt`).
+- **Códigos como `←[0m` na janela do `iniciar.bat`:** são cores que a janela antiga do cmd não entendia. O `iniciar.bat` atual já liga o suporte a cores; baixe a versão mais nova.
 
 </details>
 
@@ -169,13 +195,13 @@ As sugestões que aparecem na tela vêm dos equipamentos mais prioritários dos 
 
 **Ativar o modo IA (opcional)**
 
-Crie o arquivo `maintenance-ai/.streamlit/secrets.toml`, que já está no `.gitignore` e nunca vai para o repositório:
+A chave é criada em [console.groq.com/keys](https://console.groq.com/keys) e aparece só uma vez, no momento da criação. Guarde-a num lugar seguro.
 
-```toml
-GROQ_API_KEY = "gsk_sua-chave-aqui"
-```
+- **Com o `iniciar.bat` (recomendado):** na primeira execução em cada computador, ele pede a chave (a digitação aparece mascarada) e a salva no Windows como variável `GROQ_API_KEY`. Depois disso não pede mais, mesmo que o repositório seja clonado de novo.
+- **Manualmente:** rode uma vez `setx GROQ_API_KEY "gsk_sua-chave-aqui"` e abra um terminal novo.
+- **Pelo arquivo `maintenance-ai/.streamlit/secrets.toml`** (está no `.gitignore`): tire o `#` da linha `GROQ_API_KEY` e cole a chave. Não deixe a linha ativa com aspas vazias: isso desliga a IA.
 
-Ou defina a variável de ambiente `GROQ_API_KEY`. A chave é criada em [console.groq.com/keys](https://console.groq.com/keys) e aparece só uma vez, no momento da criação.
+Nunca coloque a chave no código nem no repositório.
 
 Na página **Assistente**, o botão **Configurações** liga ou desliga a IA e escolhe o modelo. O selo ao lado mostra o modo em uso ("IA ativa · …" ou "Modo local").
 
@@ -240,9 +266,12 @@ Em palavras simples: **de cada 100 falhas reais, o modelo antecipa 78**. O lado 
 
 ```
 ML-Industrial/
+├── iniciar.bat                    # instala tudo e abre o painel (dois cliques)
 ├── iniciar.md                     # passo a passo para rodar nesta máquina
+├── apresentacao/capa_tcc.html     # capa da apresentação do TCC
 ├── documentação/                  # documentação do projeto (Word) e versões anteriores
-└── maintenance-ai/
+├── graphify-out/                  # grafo de conhecimento do código (graphify)
+└── maintenance-ai/                # código do SIPREV (a pasta mantém o nome antigo)
     ├── main.py                    # pipeline completo
     ├── requirements.txt
     ├── config/settings.py         # caminhos, faixas de risco e parâmetros
@@ -272,6 +301,15 @@ ML-Industrial/
 ```
 
 Cada etapa também roda sozinha, por exemplo `python -m src.model.train_model`.
+
+**Grafo de conhecimento (graphify)**
+
+A pasta `graphify-out/` tem um mapa do código gerado pelo [graphify](https://pypi.org/project/graphifyy/): abra `graph.html` para navegar pelas ligações entre módulos ou leia `GRAPH_REPORT.md` para um resumo da arquitetura. O grafo é refeito automaticamente a cada commit (ganchos do git) e a cada edição feita pelo Claude Code. Para atualizar à mão:
+
+```powershell
+pip install graphifyy
+graphify update .
+```
 
 ---
 
@@ -328,7 +366,7 @@ São 113 testes automáticos. Eles cobrem:
 
 ## Tecnologias
 
-**Python** · Pandas · NumPy · Scikit-learn · XGBoost · Streamlit · Plotly · SQLite · Pytest · Groq API (opcional) · Power BI
+**Python** · Pandas · NumPy · Scikit-learn · XGBoost · Streamlit · Plotly · SQLite · Pytest · Groq API (opcional, modelo GPT-OSS) · Power BI · graphify
 
 ---
 

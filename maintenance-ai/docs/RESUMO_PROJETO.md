@@ -1,4 +1,4 @@
-# Maintenance AI — Resumo Geral do Projeto
+# SIPREV — Resumo Geral do Projeto
 
 _Atualizado em 21/10/2026._
 

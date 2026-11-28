@@ -1,7 +1,7 @@
 """
 config/settings.py
 ====================
-Configuração central do projeto Maintenance AI.
+Configuração central do projeto SIPREV.
 
 Todos os caminhos, parâmetros e constantes usados em mais de um módulo
 devem viver aqui — nunca espalhados pelo código. Isso facilita mudar um

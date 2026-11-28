@@ -1,5 +1,5 @@
 # ============================================================
-# requirements.txt - Maintenance AI
+# requirements.txt - SIPREV
 # ============================================================
 # Manipulação de dados
 pandas
@@ -25,6 +25,8 @@ plotly
 
 # Assistente: modo IA opcional (só usado se GROQ_API_KEY estiver definida)
 groq
+# usa os certificados do sistema (evita erro de SSL com antivírus/proxy)
+truststore
 
 # Testes
 pytest

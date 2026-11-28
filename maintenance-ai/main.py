@@ -1,7 +1,7 @@
 """
 main.py
 =========
-Pipeline principal do Maintenance AI.
+Pipeline principal do SIPREV.
 
 Executa, em sequência, todas as etapas necessárias para ir dos dados
 brutos até alertas e banco de dados atualizados:
@@ -55,12 +55,12 @@ def existe_modelo_treinado() -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Pipeline principal do Maintenance AI")
+    parser = argparse.ArgumentParser(description="Pipeline principal do SIPREV")
     parser.add_argument("--retrain", action="store_true", help="Força retreinar o modelo mesmo se já existir um.")
     parser.add_argument("--skip-generate", action="store_true", help="Não gera dados sintéticos, mesmo que a base bruta não exista.")
     args = parser.parse_args()
 
-    logger.info("========== INICIANDO PIPELINE MAINTENANCE AI ==========")
+    logger.info("========== INICIANDO PIPELINE SIPREV ==========")
 
     if not RAW_DATA_FILE.exists() and not args.skip_generate:
         from src.data.generate_synthetic_data import main as gerar_dados

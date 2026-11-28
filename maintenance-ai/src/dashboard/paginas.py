@@ -461,13 +461,17 @@ def pagina_modelo(ctx: dict) -> None:
 def _chave_api() -> str | None:
     import os
 
+    # Lê a variável de ambiente ANTES de tocar em st.secrets: o Streamlit copia
+    # as chaves do secrets.toml para os.environ, e uma linha vazia lá
+    # (GROQ_API_KEY = "") apagaria a chave salva no Windows.
+    chave_ambiente = os.environ.get("GROQ_API_KEY", "").strip()
     try:
-        chave = st.secrets.get("GROQ_API_KEY")
+        chave = str(st.secrets.get("GROQ_API_KEY") or "").strip()
         if chave:
             return chave
     except Exception:
         pass
-    return os.environ.get("GROQ_API_KEY")
+    return chave_ambiente or None
 
 
 def _render_mensagem(msg: dict, indice_msg: int) -> None:
@@ -532,7 +536,7 @@ def pagina_assistente(ctx: dict) -> None:
             st.markdown(f"<span class='mai-modo local'>Modo local · offline ({motivo})</span>", unsafe_allow_html=True)
     with c_rel:
         st.download_button("Baixar relatório", data=assistente.relatorio(), icon=":material/download:",
-                           file_name=f"relatorio_maintenance_ai_{pd.Timestamp.now():%Y%m%d_%H%M}.txt",
+                           file_name=f"relatorio_siprev_{pd.Timestamp.now():%Y%m%d_%H%M}.txt",
                            mime="text/plain", width="stretch")
     with c_limpar:
         if st.button("Limpar conversa", icon=":material/delete:", width="stretch"):

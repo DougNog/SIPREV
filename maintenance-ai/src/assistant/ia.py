@@ -26,6 +26,17 @@ import os
 
 import pandas as pd
 
+# Usa os certificados do Windows/macOS em vez da lista própria do Python.
+# Sem isso, antivírus que inspecionam HTTPS (Avast, Kaspersky...) ou proxies
+# de empresa/faculdade fazem a chamada à Groq falhar com
+# "CERTIFICATE_VERIFY_FAILED" / "Connection error", mesmo com a chave certa.
+try:
+    import truststore
+
+    truststore.inject_into_ssl()
+except ImportError:  # sem o pacote, segue com os certificados padrão do Python
+    pass
+
 from src.assistant.base import METRICAS, BaseConhecimento
 from src.assistant.resposta import Grafico, Resposta
 from src.utils.logger import get_logger
@@ -194,7 +205,7 @@ class AssistenteIA:
         b = self.base
         data_ref = b.data_mais_recente()
         return (
-            "Você é o assistente de manutenção industrial do Maintenance AI, usado por engenheiros e técnicos de "
+            "Você é o assistente de manutenção industrial do SIPREV (Sistema Inteligente de Previsão de Falhas), usado por engenheiros e técnicos de "
             "manutenção de uma planta. Responda sempre em português do Brasil.\n\n"
             "Regras:\n"
             "1. Use as ferramentas para buscar QUALQUER número. Nunca invente valores, datas ou equipamentos.\n"

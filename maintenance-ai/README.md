@@ -1,4 +1,4 @@
-# Maintenance AI
+# SIPREV — Sistema Inteligente de Previsão de Falhas
 
 Plataforma de Inteligência de Manutenção: um pipeline de Machine Learning
 que estima o **risco de falha** de equipamentos industriais a partir do
@@ -121,10 +121,16 @@ Confiabilidade, Custos, Modelo e **Assistente** (chatbot).
 
 ### Assistente (chatbot)
 
-A página "Assistente" é um chatbot **baseado em regras** (não usa
-nenhuma IA generativa, API externa ou chave/custo) que responde
-perguntas em português sobre os dados já calculados pelo pipeline,
-consultando `src/dashboard/chatbot.py`. Exemplos:
+A página "Assistente" responde perguntas em português sobre os dados
+já calculados pelo pipeline (`src/assistant/`), em dois modos:
+
+- **Modo local** (padrão): baseado em regras, offline e sem custo.
+- **Modo IA** (opcional): usa a API da Groq (modelo GPT-OSS) quando a
+  variável `GROQ_API_KEY` está definida. O `iniciar.bat`, na raiz do
+  repositório, pede a chave uma vez por computador e a salva no Windows.
+  A IA decide quais consultas fazer, mas os números vêm sempre do pipeline.
+
+Exemplos:
 
 - "Quais máquinas precisam de atenção?"
 - "Qual o risco do P-101?"

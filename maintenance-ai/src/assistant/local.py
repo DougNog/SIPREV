@@ -674,7 +674,7 @@ def gerar_relatorio_executivo(base: BaseConhecimento) -> str:
         return "Ainda não há indicadores calculados. Rode o pipeline (python main.py) primeiro."
     alertas = base.dados.get("alertas", pd.DataFrame())
     linhas = [
-        "RELATÓRIO EXECUTIVO — MAINTENANCE AI",
+        "RELATÓRIO EXECUTIVO — SIPREV",
         f"Gerado em: {datetime.now().strftime('%d/%m/%Y %H:%M')}",
         "=" * 50,
         f"Equipamentos monitorados: {resumo['equipamentos']}",

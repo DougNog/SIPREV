@@ -1,4 +1,4 @@
-# Tema do painel Maintenance AI.
+# Tema do painel SIPREV.
 # São os mesmos valores de src/dashboard/theme.py (cores, fontes e cantos).
 # Este arquivo controla os componentes nativos do Streamlit (botões, filtros,
 # tabelas, avisos); o theme.py controla os cards, indicadores e gráficos.

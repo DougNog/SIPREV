@@ -1,0 +1,11 @@
+# Pastas que nao sao codigo do projeto (graphify)
+**/.venv/
+**/venv/
+**/__pycache__/
+**/.pytest_cache/
+maintenance-ai/data/
+maintenance-ai/models/
+maintenance-ai/logs/
+maintenance-ai/reports/
+documentação/
+graphify-out/
