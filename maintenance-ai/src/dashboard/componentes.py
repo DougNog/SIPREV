@@ -116,9 +116,11 @@ def kpi_card(rotulo: str, valor, nota: str | None = None, status: str | None = N
     acento = cor_status(status) if status else (STATUS_COLORS["Alto risco"] if alerta else None)
     estilo = f" style='--mai-acento:{acento}'" if acento else ""
     bolinha = "<i aria-hidden='true'></i>" if status else ""
-    titulo = f" title='{_e(dica)}'" if dica else ""
     nota_html = f"<div class='nota'>{_e(nota)}</div>" if nota else ""
-    return (f"<div class='mai-kpi'{estilo}{titulo}><div class='mai-rotulo'>{bolinha}<span>{_e(rotulo)}</span></div>"
+    # <details> abre/fecha no clique sem JavaScript (e funciona pelo teclado)
+    ajuda = (f"<details class='mai-ajuda'><summary aria-label='O que significa {_e(rotulo)}'></summary>"
+             f"<div class='texto'>{_e(dica)}</div></details>") if dica else ""
+    return (f"<div class='mai-kpi'{estilo}><div class='mai-rotulo'>{bolinha}<span>{_e(rotulo)}</span>{ajuda}</div>"
             f"<div class='valor'>{_e(valor)}</div>{nota_html}</div>")
 
 

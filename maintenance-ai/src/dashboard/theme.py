@@ -175,6 +175,19 @@ CUSTOM_CSS = f"""
 .mai-kpi .valor {{ font-family: {FONTE_TITULO}; font-weight: 600; color: {TEXTO}; line-height: 1.15;
   font-size: clamp(20px, 16cqi, 28px); white-space: nowrap; }}
 .mai-kpi .nota {{ font-size: 12px; line-height: 16px; color: {TEXTO_2}; }}
+/* setinha "o que significa": abre a explicação por cima do conteúdo, sem mexer na altura dos cards */
+.mai-kpi .mai-ajuda {{ margin-left: auto; }}
+.mai-kpi .mai-ajuda summary {{ list-style: none; cursor: pointer; width: 22px; height: 22px; border-radius: 6px;
+  display: grid; place-items: center; color: {TEXTO_2}; }}
+.mai-kpi .mai-ajuda summary::-webkit-details-marker {{ display: none; }}
+.mai-kpi .mai-ajuda summary::before {{ content: "▾"; font-size: 14px; line-height: 1; transition: transform .15s; }}
+.mai-kpi .mai-ajuda[open] summary::before {{ transform: rotate(180deg); }}
+.mai-kpi .mai-ajuda summary:hover, .mai-kpi .mai-ajuda summary:focus-visible {{ background: {BORDA}; color: {TEXTO}; }}
+.mai-kpi:has(.mai-ajuda[open]) {{ z-index: 5; }}
+.mai-kpi .mai-ajuda .texto {{ position: absolute; left: -1px; right: -1px; top: calc(100% - 4px); z-index: 5;
+  background: {SUPERFICIE}; border: 1px solid {BORDA}; border-radius: 0 0 {RAIO}px {RAIO}px; box-shadow: {SOMBRA};
+  padding: 10px 16px 12px 20px; font-size: 13px; line-height: 18px; color: {TEXTO}; white-space: normal;
+  text-transform: none; letter-spacing: normal; font-weight: 400; }}
 
 /* ---------- pílula de status ---------- */
 .mai-pill {{ display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px 0 8px;

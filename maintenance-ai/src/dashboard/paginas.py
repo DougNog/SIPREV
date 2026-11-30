@@ -49,6 +49,30 @@ from src.prediction.alerts import CRITICIDADE_PESO
 CONFIG = g.CONFIG
 
 
+# Explicações da setinha dos cards (textos usados em mais de uma aba)
+DICAS = {
+    "mtbf": "Tempo médio entre falhas: quantas horas, em média, o equipamento opera até falhar. "
+            "Quanto MAIOR, melhor.",
+    "mttr": "Tempo médio de reparo: quantas horas, em média, o equipamento fica parado a cada falha. "
+            "Quanto MENOR, melhor.",
+    "disponibilidade": "Porcentagem do tempo em que os equipamentos estavam funcionando: "
+                       "(horas monitoradas − horas paradas) ÷ horas monitoradas. Quanto maior, melhor.",
+}
+DICAS_STATUS = {
+    "Crítico": "Índice de risco de 80 a 100. Manutenção imediata.",
+    "Alto risco": "Índice de risco de 60 a 79. Manutenção em até 7 dias.",
+    "Atenção": "Índice de risco de 30 a 59. Manutenção em até 21 dias.",
+    "Normal": "Índice de risco abaixo de 30. Revisão em até 60 dias.",
+}
+DICAS_TIPO = {
+    "Corretiva": "Gasto com consertos feitos DEPOIS que o equipamento quebrou. "
+                 "Fica destacado quando é maior que o gasto com preventiva.",
+    "Preventiva": "Gasto com manutenção planejada, feita ANTES de quebrar.",
+    "Inspeção de Rotina": "Gasto com inspeções periódicas (verificações de rotina), sem conserto planejado.",
+    "Outros": "Gastos que não são corretiva nem preventiva.",
+}
+
+
 def _vazio(ctx: dict, texto: str | None = None) -> None:
     estado_vazio(bool(ctx.get("filtros")), texto)
 
@@ -83,13 +107,18 @@ def pagina_visao_geral(ctx: dict) -> None:
                       f"{pct(r.get('pct_corretiva_ordens'))} das ordens")
     kpi_grid([
         {"rotulo": "Em alto risco ou crítico", "valor": f"{em_risco} de {r['equipamentos']}", "nota": "equipamentos",
-         "alerta": em_risco > 0},
+         "alerta": em_risco > 0,
+         "dica": "Quantos equipamentos estão nos dois piores status (índice de risco 60 ou mais). "
+                 "São os que precisam de manutenção em até 7 dias."},
         {"rotulo": "Disponibilidade da planta", "valor": pct(r.get("disponibilidade_planta"), 1),
-         "nota": "tempo em operação ÷ tempo monitorado"},
+         "nota": "tempo em operação ÷ tempo monitorado", "dica": DICAS["disponibilidade"]},
         {"rotulo": "MTBF da planta", "valor": horas(r.get("mtbf_planta")),
-         "nota": f"{num(r.get('falhas'))} falhas registradas"},
-        {"rotulo": "MTTR da planta", "valor": horas(r.get("mttr_planta"), 1), "nota": "horas paradas ÷ falhas"},
-        {"rotulo": "Custo de manutenção", "valor": brl_compacto(r.get("custo_total")), "nota": nota_custo},
+         "nota": f"{num(r.get('falhas'))} falhas registradas", "dica": DICAS["mtbf"]},
+        {"rotulo": "MTTR da planta", "valor": horas(r.get("mttr_planta"), 1), "nota": "horas paradas ÷ falhas",
+         "dica": DICAS["mttr"]},
+        {"rotulo": "Custo de manutenção", "valor": brl_compacto(r.get("custo_total")), "nota": nota_custo,
+         "dica": "Soma de todo o gasto com manutenção. A nota mostra quanto desse custo e das ordens "
+                 "veio de corretivas (consertos depois da quebra)."},
     ])
 
     st.subheader("Onde agir primeiro")
@@ -167,12 +196,17 @@ def pagina_equipamentos(ctx: dict) -> None:
 
     disp = info.get("disponibilidade_pct")
     kpi_grid([
-        {"rotulo": "MTBF", "valor": horas(info.get("mtbf_horas")), "nota": "tempo médio entre falhas"},
-        {"rotulo": "MTTR", "valor": horas(info.get("mttr_horas"), 1), "nota": "tempo médio de reparo"},
+        {"rotulo": "MTBF", "valor": horas(info.get("mtbf_horas")), "nota": "tempo médio entre falhas",
+         "dica": DICAS["mtbf"]},
+        {"rotulo": "MTTR", "valor": horas(info.get("mttr_horas"), 1), "nota": "tempo médio de reparo",
+         "dica": DICAS["mttr"]},
         {"rotulo": "Disponibilidade", "valor": pct(disp, 1), "nota": "meta 97%",
-         "alerta": disp is not None and not pd.isna(disp) and disp < 97},
-        {"rotulo": "Falhas", "valor": num(info.get("numero_falhas")), "nota": "no histórico"},
-        {"rotulo": "Custo total", "valor": brl_compacto(info.get("custo_total")), "nota": "todos os tipos"},
+         "alerta": disp is not None and not pd.isna(disp) and disp < 97,
+         "dica": DICAS["disponibilidade"] + " Fica destacado abaixo da meta de 97%."},
+        {"rotulo": "Falhas", "valor": num(info.get("numero_falhas")), "nota": "no histórico",
+         "dica": "Quantas vezes este equipamento falhou em todo o histórico registrado."},
+        {"rotulo": "Custo total", "valor": brl_compacto(info.get("custo_total")), "nota": "todos os tipos",
+         "dica": "Tudo o que já se gastou com este equipamento: manutenção preventiva + corretiva."},
     ])
 
     st.subheader("Por que este risco")
@@ -188,7 +222,10 @@ def pagina_equipamentos(ctx: dict) -> None:
                       "valor": f"{num(valor, 2 if s in ('vibracao', 'pressao') else 1)} {METRICAS[s].unidade}",
                       "nota": f"{'+' if dif >= 0 else ''}{num(dif, 0)}% vs. média da planta"
                               + (" · fator do modelo" if s in fatores else ""),
-                      "alerta": s in fatores and dif > 15})
+                      "alerta": s in fatores and dif > 15,
+                      "dica": "Leitura mais recente deste sensor comparada à média da planta. "
+                              "\"Fator do modelo\" = pesou na previsão de risco. Fica destacado quando é fator "
+                              "e está mais de 15% acima da média. Indica o que pesa, não uma causa confirmada."})
     if itens:
         kpi_grid(itens)
     st.caption("Fatores do modelo: " + (", ".join(nome_fator(f) for f in fatores) or "não disponível")
@@ -252,7 +289,8 @@ def pagina_preditiva(ctx: dict) -> None:
         return
     contagem = visao["classificacao_risco"].value_counts().to_dict()
     kpi_grid([{"rotulo": s, "valor": contagem.get(s, 0),
-               "nota": "equipamento" if contagem.get(s, 0) == 1 else "equipamentos", "status": s}
+               "nota": "equipamento" if contagem.get(s, 0) == 1 else "equipamentos", "status": s,
+               "dica": f"Quantos equipamentos estão em {s}. {DICAS_STATUS.get(s, '')}"}
               for s in ORDEM_STATUS])
 
     plano = base.plano_agendamento()  # já vem na ordem única de prioridade
@@ -298,13 +336,17 @@ def pagina_confiabilidade(ctx: dict) -> None:
     r = base.resumo_kpis()
     pior_mtbf = ind.loc[ind["mtbf_horas"].idxmin()] if ind["mtbf_horas"].notna().any() else None
     kpi_grid([
-        {"rotulo": "MTBF da planta", "valor": horas(r.get("mtbf_planta")), "nota": "horas em operação ÷ falhas"},
-        {"rotulo": "MTTR da planta", "valor": horas(r.get("mttr_planta"), 1), "nota": "horas paradas ÷ falhas"},
+        {"rotulo": "MTBF da planta", "valor": horas(r.get("mtbf_planta")), "nota": "horas em operação ÷ falhas",
+         "dica": DICAS["mtbf"]},
+        {"rotulo": "MTTR da planta", "valor": horas(r.get("mttr_planta"), 1), "nota": "horas paradas ÷ falhas",
+         "dica": DICAS["mttr"]},
         {"rotulo": "Disponibilidade da planta", "valor": pct(r.get("disponibilidade_planta"), 1),
-         "nota": "tempo em operação ÷ tempo monitorado"},
-        {"rotulo": "Downtime total", "valor": horas(r.get("downtime")), "nota": f"{num(r.get('falhas'))} falhas"},
+         "nota": "tempo em operação ÷ tempo monitorado", "dica": DICAS["disponibilidade"]},
+        {"rotulo": "Downtime total", "valor": horas(r.get("downtime")), "nota": f"{num(r.get('falhas'))} falhas",
+         "dica": "Soma de todas as horas em que os equipamentos ficaram parados por falha."},
         {"rotulo": "Pior MTBF", "valor": pior_mtbf["equipamento"] if pior_mtbf is not None else "N/D",
-         "nota": horas(pior_mtbf["mtbf_horas"]) if pior_mtbf is not None else "", "alerta": pior_mtbf is not None},
+         "nota": horas(pior_mtbf["mtbf_horas"]) if pior_mtbf is not None else "", "alerta": pior_mtbf is not None,
+         "dica": "O equipamento que falha com mais frequência (menor tempo médio entre falhas)."},
     ])
     c1, c2 = st.columns(2)
     with c1:
@@ -342,15 +384,19 @@ def pagina_custos(ctx: dict) -> None:
     corr, prev = custo_tipo.get("Corretiva", 0), custo_tipo.get("Preventiva", 0)
     falhas = r.get("falhas") or 0
     itens = [{"rotulo": "Custo total", "valor": brl_compacto(total),
-              "nota": (f"média de {brl(corr / falhas, 0)} por falha corretiva" if falhas else "todos os tipos")}]
+              "nota": (f"média de {brl(corr / falhas, 0)} por falha corretiva" if falhas else "todos os tipos"),
+              "dica": "Todo o gasto com manutenção (preventiva + corretiva). A nota mostra quanto custa, "
+                      "em média, cada falha corretiva."}]
     for t in tipos["tipo"]:
         nota = f"{pcts[t]} do custo"
         if t == "Corretiva" and r.get("pct_corretiva_ordens") is not None:
             nota += f" · {pct(r['pct_corretiva_ordens'])} das ordens"
         itens.append({"rotulo": t, "valor": brl_compacto(custo_tipo[t]), "nota": nota,
-                      "alerta": t == "Corretiva" and corr > prev})
+                      "alerta": t == "Corretiva" and corr > prev, "dica": DICAS_TIPO.get(t, f"Gasto com manutenção do tipo {t}.")})
     itens.append({"rotulo": "Corretiva ÷ preventiva", "valor": f"{num(corr / prev, 1)}×" if prev else "N/D",
-                  "nota": "para cada R$ 1 em preventiva", "alerta": bool(prev) and corr / prev > 1})
+                  "nota": "para cada R$ 1 em preventiva", "alerta": bool(prev) and corr / prev > 1,
+                  "dica": "Para cada R$ 1 gasto em preventiva, quanto se gasta em corretiva. Ex.: 3× = R$ 3 em "
+                          "consertos para cada R$ 1 em prevenção. Acima de 1× a planta mais conserta do que previne."})
     kpi_grid(itens)
     if len(hist) and "tipo_manutencao" in hist.columns:
         grafico(g.custo_mensal_por_tipo(hist))
@@ -400,11 +446,19 @@ def pagina_modelo(ctx: dict) -> None:
     m = meta["metricas"]
     kpi_grid([
         {"rotulo": "Modelo em uso", "valor": meta["algoritmo"],
-         "nota": f"versão {meta['versao']}, treinado em {pd.Timestamp(meta['data_treinamento']).strftime('%d/%m/%Y')}"},
-        {"rotulo": "Recall", "valor": pct(m["recall"] * 100), "nota": "das falhas reais, quantas o modelo pega"},
-        {"rotulo": "Precision", "valor": pct(m["precision"] * 100), "nota": "dos alertas, quantos viram falha"},
-        {"rotulo": "F1-score", "valor": num(m["f1_score"], 2), "nota": "equilíbrio entre recall e precision"},
-        {"rotulo": "ROC-AUC", "valor": num(m.get("roc_auc"), 2), "nota": f"PR-AUC {num(m.get('pr_auc'), 2)}"},
+         "nota": f"versão {meta['versao']}, treinado em {pd.Timestamp(meta['data_treinamento']).strftime('%d/%m/%Y')}",
+         "dica": "Algoritmo de machine learning que calcula o índice de risco, escolhido automaticamente "
+                 "entre os modelos testados."},
+        {"rotulo": "Recall", "valor": pct(m["recall"] * 100), "nota": "das falhas reais, quantas o modelo pega",
+         "dica": "De cada 100 falhas reais, quantas o modelo antecipou. É a métrica mais importante: "
+                 "falha não detectada é o pior erro em manutenção."},
+        {"rotulo": "Precision", "valor": pct(m["precision"] * 100), "nota": "dos alertas, quantos viram falha",
+         "dica": "De cada 100 alertas do modelo, quantos viraram falha de verdade. O resto são alarmes falsos."},
+        {"rotulo": "F1-score", "valor": num(m["f1_score"], 2), "nota": "equilíbrio entre recall e precision",
+         "dica": "Nota única (0 a 1) que equilibra recall e precision. Só fica alta se as duas forem boas."},
+        {"rotulo": "ROC-AUC", "valor": num(m.get("roc_auc"), 2), "nota": f"PR-AUC {num(m.get('pr_auc'), 2)}",
+         "dica": "Capacidade de separar 'vai falhar' de 'não vai falhar': 0,5 = chute, 1,0 = perfeito. "
+                 "O PR-AUC é a versão mais exigente, própria para quando há poucas falhas nos dados."},
     ])
     st.markdown(
         f"Em linguagem simples: **de cada 100 falhas reais, o modelo antecipa {m['recall'] * 100:.0f}**. "
