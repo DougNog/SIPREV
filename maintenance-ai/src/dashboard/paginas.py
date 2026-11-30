@@ -21,7 +21,7 @@ import json
 import pandas as pd
 import streamlit as st
 
-from config.settings import MODEL_FEATURES, MODELS_DIR, REPORTS_DIR
+from config.settings import LIMIAR_ALERTA, MODEL_FEATURES, MODELS_DIR, REPORTS_DIR
 from src.assistant import MODELO_PADRAO, MODELOS, Assistente
 from src.assistant.base import METRICAS, NOMES_FATORES, NOTA_RISCO, SENSORES, nome_fator
 from src.assistant.formatacao import brl, brl_compacto, horas, indice, num, pct, pct_100
@@ -464,7 +464,8 @@ def pagina_modelo(ctx: dict) -> None:
         f"Em linguagem simples: **de cada 100 falhas reais, o modelo antecipa {m['recall'] * 100:.0f}**. "
         f"E de cada 100 alertas que ele gera, **{m['precision'] * 100:.0f} viram falha de fato**. "
         "Os demais são alarmes falsos, o preço de detectar mais falhas. "
-        "Esse equilíbrio pode ser ajustado mudando o ponto de corte (threshold) a partir do qual o modelo gera alerta."
+        f"Conta como alerta todo índice a partir de **{LIMIAR_ALERTA}** (status Alto risco), o mesmo ponto em que o "
+        "painel dá prazo de manutenção. Esse equilíbrio pode ser ajustado mudando esse ponto de corte (threshold)."
     )
     st.caption("Métricas calculadas sobre dados sintéticos: validam o pipeline, não o desempenho em equipamentos reais."
                + (" O modelo foi escolhido por validação cruzada no tempo (treina no passado, valida no período "

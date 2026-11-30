@@ -88,6 +88,10 @@ RISK_THRESHOLDS = {
     "Crítico": (80, 101),  # 101 para incluir 100 no intervalo
 }
 
+# Índice a partir do qual o modelo "gera alerta" nas métricas (recall,
+# precision, matriz de confusão): o início do Alto risco, quando o painel dá prazo.
+LIMIAR_ALERTA = RISK_THRESHOLDS["Alto risco"][0]
+
 # ------------------------------------------------------------------
 # Features usadas no modelo (sem data leakage — todas disponíveis
 # ANTES de uma eventual falha)

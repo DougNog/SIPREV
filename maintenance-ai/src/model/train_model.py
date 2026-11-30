@@ -59,6 +59,7 @@ from config.settings import (
     MODEL_TARGET,
     MODELS_DIR,
     RANDOM_STATE,
+    LIMIAR_ALERTA,
     RISK_THRESHOLDS,
 )
 from src.prediction.predict_risk import classify_risk
@@ -145,8 +146,10 @@ def temporal_train_test_split(df: pd.DataFrame, test_size: float = 0.2):
 
 
 def evaluate_model(name: str, model, X_test, y_test) -> dict:
-    y_pred = model.predict(X_test)
     y_proba = model.predict_proba(X_test)[:, 1] if hasattr(model, "predict_proba") else None
+    # alerta = índice >= LIMIAR_ALERTA (início do "Alto risco"), o mesmo limite que o
+    # painel usa para dar prazo; assim as métricas medem os alertas que a equipe vê
+    y_pred = (y_proba * 100 >= LIMIAR_ALERTA).astype(int) if y_proba is not None else model.predict(X_test)
 
     cm = confusion_matrix(y_test, y_pred, labels=[0, 1])
     tn, fp, fn, tp = cm.ravel()
