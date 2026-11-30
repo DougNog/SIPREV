@@ -2,6 +2,30 @@
 
 Todas as mudanças relevantes do projeto são registradas aqui.
 
+## [0.3.0] — Modelo v3 e melhorias do painel — 2026-11-30
+
+### Adicionado
+- Setinha (▾) em todos os cards de indicador do dashboard, que abre a explicação do que o card significa (`kpi_card` em `src/dashboard/componentes.py`, textos em `src/dashboard/paginas.py`). Feita com `<details>`, sem JavaScript e acessível pelo teclado.
+- Verificação da chave da Groq (`src/assistant/checar_chave.py`): o `iniciar.bat` agora testa a chave na Groq e pede uma nova quando ela é recusada (antes só verificava se havia alguma chave). A chave recusada no `secrets.toml` é comentada para não ter prioridade sobre a nova.
+- Aba Modelo: tabela "O que o índice de risco significa na prática", com a taxa real de falha em cada faixa (Normal, Atenção, Alto risco, Crítico), calculada no teste e salva nos metadados do modelo (`taxa_falha_por_faixa`).
+- Novas variáveis `vibracao_vs_tipo` e `temperatura_vs_tipo`: o sensor comparado à faixa normal do tipo de equipamento, estimada nos 6 primeiros meses de dados (`MESES_REFERENCIA_TIPO`).
+- `LIMIAR_ALERTA` em `config/settings.py`: as métricas do modelo contam como alerta todo índice a partir de 60 (início do Alto risco), o mesmo ponto em que o painel dá prazo de manutenção.
+- Testes: verificação da chave da Groq, ausência de leakage nas features (altera o futuro e confere que o passado não muda) e taxa de falha por faixa. Total: 120 testes.
+
+### Alterado
+- Modelo v3 (Random Forest): conjunto enxuto de 5 variáveis (`vibracao_vs_tipo`, `temperatura_vs_tipo`, `horas_operacao`, `dias_desde_ultima_manutencao`, `numero_falhas_anteriores`) e árvores regularizadas (`max_depth=8`, `min_samples_leaf=40`). No teste: ROC-AUC 0,684 → 0,706, recall 74% → 83% e precision 21% → 20% (com corte em 60). O teto desta base sintética é ~0,72 de ROC-AUC.
+- Seleção do modelo por validação cruzada temporal (3 janelas sucessivas nos 80% de dados mais antigos). O teste (20% mais recentes) passou a ser usado uma única vez, só para medir o modelo já escolhido.
+- Fatores de risco exibidos com o nome do sensor (`vibracao`, `temperatura`), para manter as ações recomendadas e os textos do painel.
+- README e PROJECT_STATUS atualizados para o modelo v3 (métricas, taxa real por faixa, teto dos dados, assistente híbrido, número de testes).
+
+### Corrigido
+- Vazamento de dados do futuro nas features: os desvios por equipamento usavam média e desvio-padrão de todo o histórico, e `uso_acumulado_normalizado` dividia pelo total de horas que o equipamento ainda iria acumular. Agora os desvios usam só leituras anteriores e o uso é dividido por uma vida útil fixa (`HORAS_REFERENCIA_USO = 30.000 h`).
+- Métricas otimistas: o mesmo bloco de teste era usado para escolher o modelo e para medir o resultado.
+- Faixas do índice na aba Modelo exibidas sem sobreposição (0-29, 30-59, 60-79, 80-100).
+
+### Atenção ao atualizar
+- O modelo treinado não vai para o Git. Em cada computador, rode `iniciar.bat retrain` (ou `python main.py --retrain`) uma vez: as variáveis mudaram e um modelo antigo não funciona com elas.
+
 ## [0.2.0] — Assistente (chatbot) — 2026-09-17
 
 ### Adicionado
