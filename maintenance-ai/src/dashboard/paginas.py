@@ -466,7 +466,20 @@ def pagina_modelo(ctx: dict) -> None:
         "Os demais são alarmes falsos, o preço de detectar mais falhas. "
         "Esse equilíbrio pode ser ajustado mudando o ponto de corte (threshold) a partir do qual o modelo gera alerta."
     )
-    st.caption("Métricas calculadas sobre dados sintéticos: validam o pipeline, não o desempenho em equipamentos reais.")
+    st.caption("Métricas calculadas sobre dados sintéticos: validam o pipeline, não o desempenho em equipamentos reais."
+               + (" O modelo foi escolhido por validação cruzada no tempo (treina no passado, valida no período "
+                  "seguinte) e medido uma única vez na base de teste (os meses mais recentes)."
+                  if "metricas_validacao" in meta else ""))
+
+    faixas = meta.get("taxa_falha_por_faixa")
+    if faixas:
+        st.subheader("O que o índice de risco significa na prática")
+        tabela(pd.DataFrame([{"Status": f["faixa"], "Índice": f"{f['indice_de']} a {f['indice_ate']}",
+                              "Registros no teste": f["registros"],
+                              "Falharam de verdade": pct(f["taxa_falha_real"] * 100)
+                              if f["taxa_falha_real"] is not None else "–"} for f in faixas]))
+        st.caption("O índice é uma nota de prioridade, não a chance de falhar: quanto maior o índice, mais os "
+                   "equipamentos falharam de fato, mas um índice 80 não significa 80% de chance de falha.")
 
     c1, c2 = st.columns(2)
     with c1:

@@ -8,6 +8,7 @@ from src.model.train_model import (
     check_dataset_health,
     evaluate_model,
     select_best_model,
+    taxa_falha_por_faixa,
     temporal_train_test_split,
 )
 from sklearn.ensemble import RandomForestClassifier
@@ -43,6 +44,14 @@ def test_model_trains_and_predicts_proba(features_df):
     model.fit(X_train, y_train)
     proba = model.predict_proba(X_test)[:, 1]
     assert (proba >= 0).all() and (proba <= 1).all()
+
+
+def test_taxa_falha_por_faixa():
+    # 2 registros Normal (1 falhou), 1 Crítico (falhou); Atenção e Alto risco vazios
+    linhas = {l["faixa"]: l for l in taxa_falha_por_faixa([0.1, 0.2, 0.9], [1, 0, 1])}
+    assert linhas["Normal"]["registros"] == 2 and linhas["Normal"]["taxa_falha_real"] == 0.5
+    assert linhas["Crítico"]["taxa_falha_real"] == 1.0 and linhas["Crítico"]["indice_ate"] == 100
+    assert linhas["Atenção"]["taxa_falha_real"] is None
 
 
 def test_select_best_model_prefers_recall_at_least_baseline():

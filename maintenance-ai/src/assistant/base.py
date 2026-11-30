@@ -106,6 +106,8 @@ NOMES_FATORES = {
     "numero_falhas_anteriores": "falhas anteriores",
     "temp_vibracao_combinada": "temperatura × vibração",
     "uso_acumulado_normalizado": "uso acumulado",
+    "vibracao_vs_tipo": "vibração vs. tipo",
+    "temperatura_vs_tipo": "temperatura vs. tipo",
 }
 
 

@@ -92,19 +92,27 @@ RISK_THRESHOLDS = {
 # Features usadas no modelo (sem data leakage — todas disponíveis
 # ANTES de uma eventual falha)
 # ------------------------------------------------------------------
+# Conjunto enxuto escolhido na base de validação (v3): menos variáveis e
+# sensores comparados à faixa normal do TIPO de equipamento acertam mais do
+# que leituras brutas, que misturam escalas (compressor ~70 °C, ventilador ~42 °C).
 MODEL_FEATURES = [
-    "temperatura",
-    "vibracao",
-    "corrente",
-    "pressao",
+    "vibracao_vs_tipo",
+    "temperatura_vs_tipo",
     "horas_operacao",
     "dias_desde_ultima_manutencao",
     "numero_falhas_anteriores",
-    "temp_vibracao_combinada",
-    "uso_acumulado_normalizado",
 ]
 
+# Faixa normal de cada tipo de equipamento = leituras dos primeiros meses de
+# dados (período de referência, com os equipamentos ainda pouco desgastados).
+MESES_REFERENCIA_TIPO = 6
+
 MODEL_TARGET = "falhou"
+
+# Vida útil de referência (horas acumuladas) para normalizar o uso. Precisa
+# ser um valor FIXO, conhecido de antemão: dividir pelo máximo do próprio
+# equipamento usaria horas futuras (leakage).
+HORAS_REFERENCIA_USO = 30_000
 
 # Versão atual do modelo em produção (atualizado pelo script de treino)
 CURRENT_MODEL_VERSION = "v1"

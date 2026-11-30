@@ -78,8 +78,14 @@ def get_top_factors(row: pd.Series, feature_importance: dict, top_n: int = 3) ->
     }
     candidatos = []
     for feature, importancia in feature_importance.items():
-        desvio_col = desvio_cols.get(feature)
-        elevado = desvio_col in row and row[desvio_col] is not None and row[desvio_col] > 0.5
+        if feature.endswith("_vs_tipo"):
+            # já é o desvio vs. a faixa normal do tipo; reporta o nome do sensor
+            # ("vibracao"), que é o que ações e textos do painel conhecem
+            elevado = feature in row and row[feature] is not None and row[feature] > 0.5
+            feature = feature.removesuffix("_vs_tipo")
+        else:
+            desvio_col = desvio_cols.get(feature)
+            elevado = desvio_col in row and row[desvio_col] is not None and row[desvio_col] > 0.5
         candidatos.append((feature, importancia, elevado))
 
     # prioriza features importantes E elevadas; completa com as mais importantes

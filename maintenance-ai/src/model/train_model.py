@@ -6,8 +6,9 @@ Treina e avalia o modelo de risco de falha.
 Fluxo:
 1. Carrega o dataset com features.
 2. Verifica balanceamento, nulos, tipos e duplicados.
-3. Faz split treino/teste TEMPORAL (dados antigos -> treino, recentes -> teste),
-   já que usar dados futuros para prever o passado seria leakage.
+3. Separa por TEMPO os 20% mais recentes como teste (usar dados futuros
+   para prever o passado seria leakage). O modelo é escolhido por validação
+   cruzada temporal nos 80% anteriores; o teste só mede o escolhido.
 4. Treina um baseline (DummyClassifier) — todo modelo real precisa provar
    que é melhor que ele.
 5. Treina RandomForestClassifier.
@@ -38,6 +39,7 @@ import pandas as pd
 import sklearn
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.model_selection import TimeSeriesSplit
 from sklearn.metrics import (
     ConfusionMatrixDisplay,
     average_precision_score,
@@ -57,7 +59,9 @@ from config.settings import (
     MODEL_TARGET,
     MODELS_DIR,
     RANDOM_STATE,
+    RISK_THRESHOLDS,
 )
+from src.prediction.predict_risk import classify_risk
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -114,14 +118,20 @@ def check_dataset_health(df: pd.DataFrame) -> None:
     logger.info("Checagem de leakage nas features configuradas: OK.")
 
 
+N_JANELAS_VALIDACAO = 3
+
+
+def dividir_temporal(df: pd.DataFrame, fracao_recente: float):
+    """Separa por tempo: (registros antigos, registros mais recentes)."""
+    df_sorted = df.sort_values("data").reset_index(drop=True)
+    corte = int(len(df_sorted) * (1 - fracao_recente))
+    return df_sorted.iloc[:corte], df_sorted.iloc[corte:]
+
+
 def temporal_train_test_split(df: pd.DataFrame, test_size: float = 0.2):
     """Divide treino/teste por tempo: os registros mais RECENTES viram teste."""
-    df_sorted = df.sort_values("data").reset_index(drop=True)
-    cutoff_idx = int(len(df_sorted) * (1 - test_size))
-    cutoff_date = df_sorted.iloc[cutoff_idx]["data"]
-
-    train = df_sorted.iloc[:cutoff_idx]
-    test = df_sorted.iloc[cutoff_idx:]
+    train, test = dividir_temporal(df, test_size)
+    cutoff_date = test["data"].min()
 
     logger.info(f"Split temporal: treino até {train['data'].max().date()}, teste a partir de {test['data'].min().date()}")
     logger.info(f"Treino: {len(train)} registros ({train[MODEL_TARGET].mean():.2%} falhas)")
@@ -228,6 +238,41 @@ def select_best_model(results: dict) -> str:
     return empatados[0]
 
 
+def taxa_falha_por_faixa(probabilidades, y) -> list[dict]:
+    """Taxa REAL de falha em cada faixa de status do índice (base de teste).
+    Mostra o que o índice significa na prática: ele ordena bem, mas não é
+    a probabilidade de falha (o modelo usa pesos de classe)."""
+    df = pd.DataFrame({"faixa": [classify_risk(p * 100) for p in probabilidades], "falhou": list(y)})
+    linhas = []
+    for faixa, (low, high) in RISK_THRESHOLDS.items():
+        sub = df[df["faixa"] == faixa]
+        linhas.append({"faixa": faixa, "indice_de": low, "indice_ate": min(high - 1, 100), "registros": len(sub),
+                       "taxa_falha_real": float(sub["falhou"].mean()) if len(sub) else None})
+    return linhas
+
+
+def criar_candidatos() -> dict:
+    """Modelos comparados. Cada item recebe o y de treino (o XGBoost usa a
+    proporção de classes) e devolve um modelo novo, ainda não treinado."""
+    candidatos = {
+        "Baseline": lambda y: DummyClassifier(strategy="stratified", random_state=RANDOM_STATE),
+        "Random Forest": lambda y: RandomForestClassifier(
+            # folhas grandes (>= 40 registros) evitam decorar o ruído: a falha tem muito
+            # de sorte, e árvores profundas pioravam na validação
+            n_estimators=300, max_depth=8, min_samples_leaf=40, class_weight="balanced",
+            random_state=RANDOM_STATE, n_jobs=-1),
+    }
+    if XGBOOST_AVAILABLE:
+        candidatos["XGBoost"] = lambda y: XGBClassifier(
+            n_estimators=200, max_depth=5, learning_rate=0.08,
+            scale_pos_weight=(y == 0).sum() / max((y == 1).sum(), 1),
+            random_state=RANDOM_STATE, eval_metric="logloss", n_jobs=-1)
+    else:
+        candidatos["Gradient Boosting"] = lambda y: GradientBoostingClassifier(
+            n_estimators=200, max_depth=3, random_state=RANDOM_STATE)
+    return candidatos
+
+
 def get_next_model_version() -> int:
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     existentes = list(MODELS_DIR.glob("modelo_falha_v*.pkl"))
@@ -248,61 +293,51 @@ def main() -> None:
 
     check_dataset_health(df)
 
-    X_train, X_test, y_train, y_test, cutoff_date = temporal_train_test_split(df)
+    # Teste = 20% mais recentes, usado UMA única vez para medir o escolhido.
+    # A escolha usa validação cruzada TEMPORAL nos 80% anteriores: 3 janelas
+    # sucessivas (treina no passado, valida no período seguinte) e decide pela
+    # média. Um único bloco de validação é pequeno e a escolha ficava no sorteio.
+    antigo, teste = dividir_temporal(df, 0.2)
+    cutoff_date = teste["data"].min()
+    for nome, parte in (("Treino + validação", antigo), ("Teste", teste)):
+        logger.info(f"{nome}: {len(parte)} registros ({parte['data'].min().date()} a {parte['data'].max().date()}, "
+                    f"{parte[MODEL_TARGET].mean():.2%} falhas)")
 
+    def xy(parte):
+        return parte[MODEL_FEATURES], parte[MODEL_TARGET]
+
+    candidatos = criar_candidatos()
+
+    # --- 1) Seleção por validação cruzada temporal ---
+    logger.info(f"--- Seleção do modelo (validação cruzada temporal, {N_JANELAS_VALIDACAO} janelas) ---")
+    janelas = list(TimeSeriesSplit(n_splits=N_JANELAS_VALIDACAO).split(antigo))
+    resultados_validacao = {}
+    for nome, criar in candidatos.items():
+        por_janela = []
+        for i, (idx_tr, idx_val) in enumerate(janelas, 1):
+            X_tr, y_tr = xy(antigo.iloc[idx_tr])
+            X_val, y_val = xy(antigo.iloc[idx_val])
+            metricas, _ = evaluate_model(f"{nome} (validação {i})", criar(y_tr).fit(X_tr, y_tr), X_val, y_val)
+            por_janela.append(metricas)
+        media = {k: float(np.mean([m[k] for m in por_janela])) for k in ("precision", "recall", "f1_score",
+                                                                         "roc_auc", "pr_auc")}
+        logger.info(f"{nome} — média da validação: recall {media['recall']:.3f} | PR-AUC {media['pr_auc']:.3f}")
+        resultados_validacao[nome] = {"metrics": media}
+    melhor_nome = select_best_model(resultados_validacao)
+
+    # --- 2) Medição final no teste (retreina com treino + validação) ---
+    logger.info("--- Medição final (base de teste, nunca usada na escolha) ---")
+    X_ant, y_ant = xy(antigo)
+    X_test, y_test = xy(teste)
     results = {}
+    for nome, criar in candidatos.items():
+        modelo = criar(y_ant).fit(X_ant, y_ant)
+        metricas, cm = evaluate_model(nome, modelo, X_test, y_test)
+        results[nome] = {"metrics": metricas, "model": modelo}
+        plot_confusion_matrix(cm, nome)
+        if nome == "Random Forest":
+            plot_feature_importance(modelo, MODEL_FEATURES, nome)
 
-    # --- Baseline ---
-    baseline = DummyClassifier(strategy="stratified", random_state=RANDOM_STATE)
-    baseline.fit(X_train, y_train)
-    metrics_baseline, cm_baseline = evaluate_model("Baseline", baseline, X_test, y_test)
-    results["Baseline"] = {"metrics": metrics_baseline}
-    plot_confusion_matrix(cm_baseline, "Baseline")
-
-    # --- Random Forest ---
-    rf = RandomForestClassifier(
-        n_estimators=200,
-        max_depth=10,
-        min_samples_leaf=5,
-        class_weight="balanced",
-        random_state=RANDOM_STATE,
-        n_jobs=-1,
-    )
-    rf.fit(X_train, y_train)
-    metrics_rf, cm_rf = evaluate_model("Random Forest", rf, X_test, y_test)
-    results["Random Forest"] = {"metrics": metrics_rf, "model": rf}
-    plot_confusion_matrix(cm_rf, "Random Forest")
-    plot_feature_importance(rf, MODEL_FEATURES, "Random Forest")
-
-    # --- XGBoost (ou Gradient Boosting como alternativa) ---
-    if XGBOOST_AVAILABLE:
-        scale_pos_weight = (y_train == 0).sum() / max((y_train == 1).sum(), 1)
-        xgb = XGBClassifier(
-            n_estimators=200,
-            max_depth=5,
-            learning_rate=0.08,
-            scale_pos_weight=scale_pos_weight,
-            random_state=RANDOM_STATE,
-            eval_metric="logloss",
-            n_jobs=-1,
-        )
-        xgb.fit(X_train, y_train)
-        metrics_xgb, cm_xgb = evaluate_model("XGBoost", xgb, X_test, y_test)
-        results["XGBoost"] = {"metrics": metrics_xgb, "model": xgb}
-        plot_confusion_matrix(cm_xgb, "XGBoost")
-        modelo_alternativo_nome = "XGBoost"
-        modelo_alternativo = xgb
-    else:
-        gb = GradientBoostingClassifier(n_estimators=200, max_depth=3, random_state=RANDOM_STATE)
-        gb.fit(X_train, y_train)
-        metrics_gb, cm_gb = evaluate_model("Gradient Boosting", gb, X_test, y_test)
-        results["Gradient Boosting"] = {"metrics": metrics_gb, "model": gb}
-        plot_confusion_matrix(cm_gb, "Gradient Boosting")
-        modelo_alternativo_nome = "Gradient Boosting"
-        modelo_alternativo = gb
-
-    # --- Seleção automática do melhor modelo ---
-    melhor_nome = select_best_model(results)
     melhor_modelo = results[melhor_nome]["model"]
     logger.info(f"===== MODELO SELECIONADO: {melhor_nome} =====")
     logger.info(
@@ -331,8 +366,11 @@ def main() -> None:
         "target": MODEL_TARGET,
         "metricas": results[melhor_nome]["metrics"],
         "tamanho_dataset_total": len(df),
-        "tamanho_treino": len(X_train),
-        "tamanho_teste": len(X_test),
+        "tamanho_treino": len(antigo),
+        "janelas_validacao": N_JANELAS_VALIDACAO,
+        "tamanho_teste": len(teste),
+        "metricas_validacao": resultados_validacao[melhor_nome]["metrics"],
+        "taxa_falha_por_faixa": taxa_falha_por_faixa(melhor_modelo.predict_proba(X_test)[:, 1], y_test),
         "data_corte_treino_teste": str(cutoff_date.date()),
         "periodo_dados": {
             "inicio": str(df["data"].min().date()),

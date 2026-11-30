@@ -18,7 +18,7 @@ Saída:    data/processed/manutencao_features.csv
 
 import pandas as pd
 
-from config.settings import FEATURES_DATA_FILE, PROCESSED_DATA_FILE
+from config.settings import FEATURES_DATA_FILE, HORAS_REFERENCIA_USO, MESES_REFERENCIA_TIPO, PROCESSED_DATA_FILE
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -28,36 +28,58 @@ logger = get_logger(__name__)
 LEAKAGE_COLUMNS = ["tempo_parada", "custo_manutencao", "componente", "tipo_manutencao"]
 
 
+def _desvios_do_passado(df: pd.DataFrame, col: str) -> pd.Series:
+    """Quantos desvios-padrão a leitura está acima da média das leituras
+    ANTERIORES do mesmo equipamento. Usar a média de todo o histórico
+    misturaria dados futuros (leakage). Sem histórico suficiente -> 0."""
+    grupo = df.groupby("equipamento")[col]
+    media = grupo.transform(lambda s: s.expanding().mean().shift())
+    desvio = grupo.transform(lambda s: s.expanding().std().shift())
+    return ((df[col] - media) / desvio.where(desvio > 0)).fillna(0)
+
+
+def _desvios_do_tipo(df: pd.DataFrame, col: str) -> pd.Series:
+    """Quantos desvios-padrão a leitura está acima da faixa normal do TIPO
+    de equipamento. A faixa normal usa só leituras ANTERIORES do tipo e fica
+    congelada ao fim do período de referência (os primeiros meses), para o
+    desgaste acumulado depois não ir "puxando" a referência junto."""
+    ordenado = df.sort_values("data")
+    grupo = ordenado.groupby("tipo_equipamento")[col]
+    media = grupo.transform(lambda s: s.expanding().mean().shift())
+    desvio = grupo.transform(lambda s: s.expanding().std().shift())
+    fim_referencia = ordenado["data"].min() + pd.DateOffset(months=MESES_REFERENCIA_TIPO)
+    na_referencia = ordenado["data"] < fim_referencia
+    tipos = ordenado["tipo_equipamento"]
+    media = media.where(na_referencia).groupby(tipos).ffill()
+    desvio = desvio.where(na_referencia).groupby(tipos).ffill()
+    z = ((ordenado[col] - media) / desvio.where(desvio > 0)).fillna(0)
+    return z.reindex(df.index)
+
+
 def build_features(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     df["data"] = pd.to_datetime(df["data"])
     df = df.sort_values(["equipamento", "data"]).reset_index(drop=True)
 
-    # --- combinação temperatura x vibração (efeito conjunto de degradação) ---
-    # normalizada por equipamento para não misturar escalas de tipos diferentes
-    df["temp_vibracao_combinada"] = (
-        (df["temperatura"] - df.groupby("equipamento")["temperatura"].transform("mean"))
-        / df.groupby("equipamento")["temperatura"].transform("std").replace(0, 1)
-    ) + (
-        (df["vibracao"] - df.groupby("equipamento")["vibracao"].transform("mean"))
-        / df.groupby("equipamento")["vibracao"].transform("std").replace(0, 1)
-    )
+    # --- condição relativa ao comportamento ANTERIOR do próprio equipamento ---
+    # (normalizada por equipamento para não misturar escalas de tipos diferentes)
+    for col in ["temperatura", "vibracao", "corrente", "pressao"]:
+        df[f"{col}_desvio_padrao_equip"] = _desvios_do_passado(df, col)
 
-    # --- uso acumulado normalizado (0 a 1 dentro de cada equipamento) ---
-    max_horas = df.groupby("equipamento")["horas_operacao"].transform("max").replace(0, 1)
-    df["uso_acumulado_normalizado"] = df["horas_operacao"] / max_horas
+    # --- condição relativa à faixa normal do TIPO de equipamento (usada no modelo) ---
+    for col in ["vibracao", "temperatura"]:
+        df[f"{col}_vs_tipo"] = _desvios_do_tipo(df, col)
+
+    # --- combinação temperatura x vibração (efeito conjunto de degradação) ---
+    df["temp_vibracao_combinada"] = df["temperatura_desvio_padrao_equip"] + df["vibracao_desvio_padrao_equip"]
+
+    # --- uso acumulado normalizado (0 a 1) pela vida útil de referência ---
+    df["uso_acumulado_normalizado"] = (df["horas_operacao"] / HORAS_REFERENCIA_USO).clip(0, 1)
 
     # --- tendência de temperatura e vibração (variação frente à leitura
     #     anterior DO MESMO equipamento — só olha para trás, sem leakage) ---
     df["tendencia_temperatura"] = df.groupby("equipamento")["temperatura"].diff().fillna(0)
     df["tendencia_vibracao"] = df.groupby("equipamento")["vibracao"].diff().fillna(0)
-
-    # --- condição relativa ao comportamento normal do próprio equipamento ---
-    # (quantos desvios-padrão acima da média histórica do equipamento)
-    for col in ["temperatura", "vibracao", "corrente", "pressao"]:
-        media = df.groupby("equipamento")[col].transform("mean")
-        desvio = df.groupby("equipamento")[col].transform("std").replace(0, 1)
-        df[f"{col}_desvio_padrao_equip"] = (df[col] - media) / desvio
 
     logger.info(f"Features criadas. Colunas de leakage marcadas (não usar no treino): {LEAKAGE_COLUMNS}")
     return df
