@@ -26,6 +26,50 @@ Todas as mudanças relevantes do projeto são registradas aqui.
 ### Atenção ao atualizar
 - O modelo treinado não vai para o Git. Em cada computador, rode `iniciar.bat retrain` (ou `python main.py --retrain`) uma vez: as variáveis mudaram e um modelo antigo não funciona com elas.
 
+## [0.2.3] — SIPREV e instalação automática — 2026-11-28
+
+### Adicionado
+- `iniciar.bat` na raiz do repositório: encontra ou instala o Python 3.12, cria o `.venv`, instala as bibliotecas quando o `requirements.txt` muda, roda o pipeline se o banco ou o modelo não existirem, pede a chave da Groq uma vez por computador e abre o dashboard. Aceita `iniciar.bat retrain` e `iniciar.bat pipeline`.
+- Capa da apresentação do TCC (`apresentacao/capa_tcc.html`).
+- Biblioteca `truststore`, para usar os certificados do sistema na conexão com a Groq (evita erro de SSL com antivírus ou proxy).
+- Grafo de conhecimento do código (`graphify-out/`) e instruções para usá-lo (`CLAUDE.md`).
+
+### Alterado
+- Projeto renomeado de **Maintenance AI** para **SIPREV** (Sistema Inteligente de Previsão de Falhas) no dashboard, na documentação e nas mensagens do pipeline.
+- `iniciar.bat` mantido com quebras de linha do Windows (CRLF) via `.gitattributes`, para o `cmd` executá-lo corretamente.
+
+## [0.2.2] — Assistente com Groq e painel consistente — 2026-10-21
+
+### Alterado
+- Modo IA do assistente migrado da API do Claude (Anthropic) para a **Groq** (`GROQ_API_KEY`), com escolha de modelo nas configurações e troca automática para o próximo modelo da lista quando a Groq desliga o escolhido.
+- Redesenho visual do dashboard (`theme.py`, `componentes.py`, `graficos.py`), com textos do assistente sem emoji.
+- Prioridade única (risco + peso da criticidade) usada na mesma ordem em todas as páginas, na barra lateral e no plano de manutenção.
+- Indicadores da planta calculados com totais, não com médias dos equipamentos: MTBF = horas em operação ÷ falhas, MTTR = horas paradas ÷ falhas.
+- Custos por tipo incluem todos os tipos de manutenção (inclusive inspeção), e os percentuais sempre somam 100%.
+
+### Adicionado
+- Filtros globais (área, tipo, criticidade) que valem para todas as páginas; selecionar todas as opções equivale a não filtrar.
+- Indicação "Dados até dd/mm/aaaa" no topo das páginas, que não muda com os filtros.
+- Guia de instalação e uso (`iniciar.md`) e a documentação anterior arquivada em `documentação/versao_anterior_2026-10-21/`.
+- Testes dos indicadores do painel (`tests/test_indicadores_painel.py`) e do modo IA (modelo escolhido, argumentos inválidos, modelo desligado).
+
+### Corrigido
+- O painel passou a mostrar os metadados do modelo que as previsões usam de fato (o `.pkl` mais recente), ignorando um `_metadata.json` sem o `.pkl` correspondente (por exemplo, vindo de outra máquina pelo Git).
+
+## [0.2.1] — Assistente reescrito e dashboard modular — 2026-10-01
+
+### Adicionado
+- Novo pacote `src/assistant`, que substitui o chatbot de regras:
+  - modo local avançado, offline e sem custo, que entende várias TAGs, filtros, períodos, rankings ("top 5"), comparações entre equipamentos, tendências, plano de manutenção e custos, corrige erros de digitação e lembra o contexto da conversa;
+  - modo IA opcional (API do Claude, com uso de ferramentas): o modelo decide quais consultas fazer, mas os números continuam vindo do pipeline. Sem chave, ou se a API falhar, cai automaticamente para o modo local.
+- Gráficos interativos com Plotly (`src/dashboard/graficos.py`) e componentes visuais reutilizáveis (`src/dashboard/componentes.py`).
+- Documentos do projeto: `docs/RESUMO_PROJETO.md` e `docs/SPRINT_1.md`, além de um `README.md` na raiz do repositório.
+- Testes do assistente (`tests/test_assistente.py`) e do dashboard (`tests/test_dashboard.py`).
+
+### Alterado
+- Dashboard reorganizado em módulos (`app.py` para a navegação e os filtros, `paginas.py` para o conteúdo de cada página). O `chatbot.py` virou uma camada de compatibilidade que delega para `src/assistant`.
+- `streamlit>=1.46` exigido nas dependências.
+
 ## [0.2.0] — Assistente (chatbot) — 2026-09-17
 
 ### Adicionado
