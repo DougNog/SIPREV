@@ -185,22 +185,41 @@ Depois rode `python main.py --skip-generate --retrain`.
 - **Target:** `falhou` (0 = não falhou, 1 = falhou).
 - **Modelos comparados:** DummyClassifier (baseline obrigatório),
   Random Forest e XGBoost.
-- **Seleção automática:** elimina modelos com recall da falha pior que o
-  baseline; entre os aprovados, escolhe o maior PR-AUC (com margem de
-  0.02 para preferir o modelo mais simples). O critério fica registrado
-  em `reports/metrics/metricas_modelos.json`.
-- **Split treino/teste:** temporal (dados antigos → treino, recentes →
-  teste), para não usar o futuro para prever o passado.
+- **Variáveis do modelo** (`MODEL_FEATURES` em `config/settings.py`):
+  vibração e temperatura comparadas à faixa normal do **tipo** de
+  equipamento (`vibracao_vs_tipo`, `temperatura_vs_tipo`), horas de
+  operação, dias desde a última manutenção e número de falhas
+  anteriores. A faixa normal de cada tipo vem dos 6 primeiros meses de
+  dados (`MESES_REFERENCIA_TIPO`), usando só leituras anteriores.
+- **Divisão temporal:** os 20% de registros mais recentes formam o
+  **teste**, usado uma única vez para medir o modelo escolhido.
+- **Seleção automática:** validação cruzada temporal (3 janelas
+  sucessivas nos 80% anteriores: treina no passado, valida no período
+  seguinte). Elimina modelos com recall da falha pior que o baseline;
+  entre os aprovados, escolhe o maior PR-AUC médio (com margem de 0.02
+  para preferir o modelo mais simples). As métricas de teste ficam em
+  `reports/metrics/metricas_modelos.json`.
 - **Anti data leakage:** `tempo_parada`, `custo_manutencao`,
   `componente` e `tipo_manutencao` NUNCA são usados como features,
-  porque só existem depois que a falha já ocorreu.
-- **Saída:** probabilidade de falha (`predict_proba`) convertida em
-  risco de 0 a 100%, classificado como Normal (0-30), Atenção (30-60),
-  Alto risco (60-80) ou Crítico (80-100) — regra administrativa, não
-  científica.
+  porque só existem depois que a falha já ocorreu. As features
+  derivadas usam apenas leituras **anteriores** a cada registro (há um
+  teste automatizado que altera o futuro e confere que o passado não
+  muda).
+- **Saída:** `predict_proba` convertido em um **índice de risco de 0 a
+  100**, classificado como Normal (0-29), Atenção (30-59), Alto risco
+  (60-79) ou Crítico (80-100). O índice é uma **nota de prioridade**,
+  não a probabilidade real de falha (o modelo usa pesos de classe); a
+  taxa real de falha por faixa é salva nos metadados do modelo e
+  mostrada na aba Modelo do dashboard.
+- **Corte de alerta:** as métricas (recall, precision, matriz de
+  confusão) contam como alerta todo índice a partir de 60
+  (`LIMIAR_ALERTA`), o mesmo ponto em que o painel passa a dar prazo de
+  manutenção.
 - **Interpretabilidade:** `feature_importances_` da Random Forest,
   usada para explicar quais variáveis mais pesam no risco de cada
   equipamento.
+
+Métricas atuais: ver [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
 
 ## Banco de dados
 
