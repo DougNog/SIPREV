@@ -1,2 +1,8 @@
 # Configuracoes locais do Claude Code (caminhos desta maquina)
 .claude/settings.local.json
+
+# Dependências da geração da apresentação
+apresentacao/node_modules/
+
+# Arquivos temporarios do Office (criados enquanto o arquivo esta aberto)
+~$*
