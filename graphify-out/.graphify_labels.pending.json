@@ -2,7 +2,7 @@
   "0": "paginas.py",
   "1": "train_model.py",
   "2": "BaseConhecimento",
-  "3": "app.py",
+  "3": "Timestamp",
   "4": "test_assistente.py",
   "5": "graficos.py",
   "6": "test_chatbot.py",
@@ -34,5 +34,8 @@
   "32": "preprocessing/__init__.py",
   "33": "utils/__init__.py",
   "34": "tests/__init__.py",
+  "35": "ia.py",
+  "36": "main",
+  "37": "settings.py",
   "38": "CLAUDE.md"
 }

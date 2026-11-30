@@ -134,11 +134,16 @@ rem qualquer clone do projeto neste computador e so e pedida uma vez.
 if not defined GROQ_API_KEY (
     for /f "tokens=2,*" %%A in ('reg query HKCU\Environment /v GROQ_API_KEY 2^>nul ^| find "GROQ_API_KEY"') do set "GROQ_API_KEY=%%B"
 )
-if defined GROQ_API_KEY goto :chave_ok
-"%VENV_PY%" -c "import tomllib,sys; d=tomllib.load(open('.streamlit/secrets.toml','rb')); sys.exit(0 if str(d.get('GROQ_API_KEY','')).strip() else 1)" >nul 2>&1 && goto :chave_ok
+rem Confere se a chave existe E se a Groq aceita (0 = ok, 1 = falta, 2 = recusada)
+"%VENV_PY%" src\assistant\checar_chave.py
+if not errorlevel 1 goto :chave_ok
 
 echo.
-echo [IA] O Assistente pode usar IA ^(Groq^), mas falta a chave neste computador.
+if errorlevel 2 (
+    echo [IA] A Groq recusou a chave salva ^(apagada, expirada ou de outra conta^).
+) else (
+    echo [IA] O Assistente pode usar IA ^(Groq^), mas falta a chave neste computador.
+)
 echo      Crie a chave em https://console.groq.com/keys
 echo      Ela sera salva no Windows e nao sera pedida de novo neste computador.
 set "NOVA_CHAVE="

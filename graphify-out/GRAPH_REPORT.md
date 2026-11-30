@@ -1,17 +1,17 @@
-# Graph Report - ML-Industrial  (2026-11-28)
+# Graph Report - ML-Industrial  (2026-11-30)
 
 ## Corpus Check
-- 59 files · ~41,617 words
+- 61 files · ~41,986 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 9 file(s) not represented in the graph (top: (none) 7, .bat 1, .toml 1)
 
 ## Summary
-- 683 nodes · 1719 edges · 36 communities (22 shown, 14 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 112 edges (avg confidence: 0.86)
+- 701 nodes · 1745 edges · 39 communities (23 shown, 16 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 101 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `567979cb`
+- Built from commit: `4f76b2b6`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -19,7 +19,6 @@
 - paginas.py
 - train_model.py
 - BaseConhecimento
-- app.py
 - test_assistente.py
 - graficos.py
 - test_chatbot.py
@@ -39,68 +38,67 @@
 - calculate_kpis.py
 - [0.2.0] — Assistente (chatbot) — 2026-09-17
 - pathlib
+- ia.py
+- main
+- settings.py
 - CLAUDE.md
 
 ## God Nodes (most connected - your core abstractions)
-1. `BaseConhecimento` - 55 edges
-2. `AssistenteLocal` - 38 edges
+1. `BaseConhecimento` - 52 edges
+2. `AssistenteLocal` - 34 edges
 3. `num()` - 32 edges
-4. `Resposta` - 32 edges
+4. `Resposta` - 29 edges
 5. `_vazio()` - 23 edges
 6. `indice()` - 20 edges
-7. `Assistente` - 19 edges
-8. `pagina_equipamentos()` - 19 edges
-9. `Entendimento` - 18 edges
-10. `brl()` - 17 edges
+7. `pagina_equipamentos()` - 19 edges
+8. `Assistente` - 17 edges
+9. `gerar_relatorio_executivo()` - 17 edges
+10. `pagina_visao_geral()` - 17 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Métricas do modelo atual (v1 — Random Forest)` --references--> `select_best_model()`  [INFERRED]
   maintenance-ai/PROJECT_STATUS.md → maintenance-ai/src/model/train_model.py
-- `Assistente` --uses--> `BaseConhecimento`  [INFERRED]
-  maintenance-ai/src/assistant/__init__.py → maintenance-ai/src/assistant/base.py
 - `Assistente` --uses--> `AssistenteIA`  [INFERRED]
   maintenance-ai/src/assistant/__init__.py → maintenance-ai/src/assistant/ia.py
 - `Assistente` --uses--> `AssistenteLocal`  [INFERRED]
   maintenance-ai/src/assistant/__init__.py → maintenance-ai/src/assistant/local.py
-- `Assistente` --uses--> `Resposta`  [INFERRED]
-  maintenance-ai/src/assistant/__init__.py → maintenance-ai/src/assistant/resposta.py
+- `de_especificacao()` --uses--> `Grafico`  [INFERRED]
+  maintenance-ai/src/dashboard/graficos.py → maintenance-ai/src/assistant/resposta.py
+- `test_percentuais_sempre_somam_100()` --calls--> `pct_100()`  [EXTRACTED]
+  maintenance-ai/tests/test_indicadores_painel.py → maintenance-ai/src/assistant/formatacao.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (36 total, 14 thin omitted)
+## Communities (39 total, 16 thin omitted)
 
 ### Community 0 - "paginas.py"
-Cohesion: 0.06
-Nodes (57): brl(), brl_compacto(), horas(), num(), _ok(), pct(), pct_100(), gerar_relatorio_executivo() (+49 more)
+Cohesion: 0.05
+Nodes (57): brl(), brl_compacto(), horas(), num(), _ok(), pct(), pct_100(), bloco_acao() (+49 more)
 
 ### Community 1 - "train_model.py"
 Cohesion: 0.07
 Nodes (27): _equipment_type(), generate_equipment_metadata(), generate_synthetic_dataset(), main(), _sigmoid(), _standardize(), check_dataset_health(), evaluate_model() (+19 more)
 
 ### Community 2 - "BaseConhecimento"
-Cohesion: 0.08
-Nodes (12): BaseConhecimento, juntar(), _vazio(), sugestoes_iniciais(), dados(), test_barras_por_equipamento_somam_o_total_da_ficha(), test_custos_incluem_todos_os_tipos_e_somam_100(), test_mesma_ordem_em_todos_os_lugares() (+4 more)
-
-### Community 3 - "app.py"
-Cohesion: 0.14
-Nodes (10): carregar_dados(), carregar_metadados_modelo(), criar_paginas(), data_referencia(), filtrar(), filtros_laterais(), _limpar_filtros(), main() (+2 more)
+Cohesion: 0.09
+Nodes (10): BaseConhecimento, juntar(), _vazio(), dados(), test_barras_por_equipamento_somam_o_total_da_ficha(), test_custos_incluem_todos_os_tipos_e_somam_100(), test_mtbf_e_mttr_da_planta_usam_totais(), test_percentuais_sempre_somam_100() (+2 more)
 
 ### Community 4 - "test_assistente.py"
 Cohesion: 0.07
-Nodes (34): Assistente, _chave_api(), pagina_assistente(), assistente(), ClienteArgumentoInvalido, ClienteFalso, ClienteModeloDesligado, ClienteQuebrado (+26 more)
+Nodes (32): Assistente, assistente(), ClienteArgumentoInvalido, ClienteFalso, ClienteModeloDesligado, ClienteQuebrado, dados(), test_agrupar_por_area() (+24 more)
 
 ### Community 5 - "graficos.py"
-Cohesion: 0.09
-Nodes (25): _altura(), barras_simples(), custo_mensal_por_tipo(), custo_por_equipamento(), de_especificacao(), disponibilidade_meta(), eixo_mensal(), eixo_moeda() (+17 more)
+Cohesion: 0.10
+Nodes (24): _altura(), barras_simples(), custo_mensal_por_tipo(), custo_por_equipamento(), de_especificacao(), disponibilidade_meta(), eixo_mensal(), eixo_moeda() (+16 more)
 
 ### Community 6 - "test_chatbot.py"
-Cohesion: 0.10
-Nodes (25): _contem(), corrigir_digitacao(), entender(), _extrair_periodo(), extrair_tags(), normalizar(), _extrair_equipamento(), gerar_relatorio_executivo() (+17 more)
+Cohesion: 0.06
+Nodes (36): _contem(), corrigir_digitacao(), entender(), _extrair_periodo(), extrair_tags(), normalizar(), bloco_precisa_de_acao(), carregar_dados() (+28 more)
 
 ### Community 7 - "AssistenteLocal"
-Cohesion: 0.10
-Nodes (16): nome_fator(), indice(), AssistenteIA, chave_api_configurada(), _df_para_json(), _ferramentas_openai(), _limpar(), _modelo_indisponivel() (+8 more)
+Cohesion: 0.14
+Nodes (14): nome_fator(), indice(), AssistenteLocal, cap(), _descrever_filtros(), formatar_valor(), gerar_relatorio_executivo(), plural() (+6 more)
 
 ### Community 8 - "clean_dataset"
 Cohesion: 0.13
@@ -111,15 +109,15 @@ Cohesion: 0.18
 Nodes (12): append_table_from_dataframe(), get_connection(), get_table_counts(), init_db(), read_table(), replace_table_from_dataframe(), load_alertas(), load_equipamentos() (+4 more)
 
 ### Community 10 - "main.py"
-Cohesion: 0.19
-Nodes (5): existe_modelo_treinado(), main(), run_step(), main(), get_logger()
+Cohesion: 0.36
+Nodes (4): existe_modelo_treinado(), main(), run_step(), main()
 
 ### Community 11 - "Maintenance AI"
 Cohesion: 0.09
 Nodes (19): Funcionalidades concluídas, Melhorias futuras sugeridas, Métricas do modelo atual (v1 — Random Forest), Pendências / não implementado neste MVP, Abrir o dashboard administrativo, Arquitetura, Assistente (chatbot), Banco de dados (+11 more)
 
 ### Community 12 - "pandas"
-Cohesion: 0.22
+Cohesion: 0.18
 Nodes (10): classificar_risco(), Metrica, calcular_prioridade(), generate_alerts(), main(), nivel_do_alerta(), test_calcular_prioridade_soma_criticidade(), test_generate_alerts_skips_low_risk() (+2 more)
 
 ### Community 13 - "predict_risk.py"
@@ -135,7 +133,7 @@ Cohesion: 0.13
 Nodes (14): 1. Ir para a pasta e ver quais versões de Python existem, 2. Criar o ambiente virtual, 3. Ativar o ambiente, 4. Instalar as bibliotecas, 5. Rodar o pipeline, 6. Abrir o painel, 7. Rodar os testes (opcional), Assistente com IA (opcional) (+6 more)
 
 ### Community 16 - "settings.py"
-Cohesion: 0.23
+Cohesion: 0.27
 Nodes (6): build_features(), main(), test_build_features_creates_expected_columns(), test_build_features_does_not_reduce_row_count(), test_leakage_columns_not_in_model_features(), test_uso_acumulado_normalizado_between_0_and_1()
 
 ### Community 17 - "Maintenance AI — Resumo Geral do Projeto"
@@ -158,23 +156,31 @@ Nodes (6): calculate_kpis(), main(), test_calculate_kpis_has_expected_columns(),
 Cohesion: 0.29
 Nodes (6): [0.1.0] — MVP inicial — 2026-09-17, [0.2.0] — Assistente (chatbot) — 2026-09-17, Adicionado, Adicionado, CHANGELOG, Corrigido
 
+### Community 35 - "ia.py"
+Cohesion: 0.15
+Nodes (6): AssistenteIA, chave_api_configurada(), _df_para_json(), _ferramentas_openai(), _limpar(), _modelo_indisponivel()
+
+### Community 36 - "main"
+Cohesion: 0.20
+Nodes (10): chave_em_uso(), chave_valida(), desativar_no_secrets(), main(), _secrets(), test_chave_recusada_no_secrets_e_comentada(), test_recusada_no_secrets_mas_windows_ok(), test_recusada_no_windows() (+2 more)
+
 ## Knowledge Gaps
-- **14 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **16 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `BaseConhecimento` connect `BaseConhecimento` to `paginas.py`, `app.py`, `test_assistente.py`, `test_chatbot.py`, `AssistenteLocal`, `pandas`?**
-  _High betweenness centrality (0.084) - this node is a cross-community bridge._
-- **Are the 5 inferred relationships involving `BaseConhecimento` (e.g. with `AssistenteIA` and `Assistente`) actually correct?**
-  _`BaseConhecimento` has 5 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `BaseConhecimento` connect `BaseConhecimento` to `ia.py`, `test_assistente.py`, `settings.py`, `test_chatbot.py`, `AssistenteLocal`, `pandas`?**
+  _High betweenness centrality (0.077) - this node is a cross-community bridge._
 - **Should `paginas.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.056633663366336635 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.0548258138206739 - nodes in this community are weakly interconnected._
 - **Why does `select_best_model()` connect `train_model.py` to `Maintenance AI`?**
-  _High betweenness centrality (0.058) - this node is a cross-community bridge._
-- **Are the 5 inferred relationships involving `AssistenteLocal` (e.g. with `Assistente` and `BaseConhecimento`) actually correct?**
-  _`AssistenteLocal` has 5 INFERRED edges - model-reasoned connections that need verification._
+  _High betweenness centrality (0.056) - this node is a cross-community bridge._
 - **Should `train_model.py` be split into smaller, more focused modules?**
   _Cohesion score 0.06894049346879536 - nodes in this community are weakly interconnected._
 - **Why does `Métricas do modelo atual (v1 — Random Forest)` connect `Maintenance AI` to `train_model.py`?**
-  _High betweenness centrality (0.053) - this node is a cross-community bridge._
+  _High betweenness centrality (0.052) - this node is a cross-community bridge._
+- **Should `BaseConhecimento` be split into smaller, more focused modules?**
+  _Cohesion score 0.09306122448979592 - nodes in this community are weakly interconnected._
+- **Should `test_assistente.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.06980392156862746 - nodes in this community are weakly interconnected._
