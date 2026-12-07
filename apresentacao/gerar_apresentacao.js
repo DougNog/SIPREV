@@ -179,7 +179,7 @@ async function icone(nome, cor) {
   // ===== 3 — Solução =====
   {
     const s = slide("O que o SIPREV entrega", "A solução",
-      "Seis entregas, todas ligadas à mesma fila de prioridade: risco, prioridade, plano, indicadores, painel e assistente.");
+      "Seis entregas ligadas à mesma fila de prioridade. A prioridade soma o índice de risco ao peso da criticidade (Alta +30, Média +15, Baixa +5), e cada status tem um prazo de ação.");
     const itens = [
       ["FiActivity", "Índice de risco", "De 0 a 100 por equipamento, com o motivo: quais sensores e fatores mais pesam."],
       ["FiList", "Prioridade única", "Risco + criticidade numa só fila, a mesma em todas as telas e no assistente."],
@@ -201,7 +201,7 @@ async function icone(nome, cor) {
   // ===== 4 — Pipeline =====
   {
     const s = slide("Como funciona: do histórico ao alerta", "Arquitetura",
-      "O pipeline roda de ponta a ponta com python main.py. Destaque para a etapa de variáveis: só entra o que se sabe antes da falha.");
+      "O pipeline roda de ponta a ponta com python main.py. Cuidados do modelo: treina com o passado e testa com o recente, não usa nada que só se sabe depois da falha, precisa vencer o baseline e é escolhido por recall, não por acurácia.");
     const passos = [
       ["FiDatabase", "Histórico", "manutencao.csv"],
       ["FiFilter", "Limpeza", "duplicados, nulos, datas e valores impossíveis"],
@@ -222,8 +222,8 @@ async function icone(nome, cor) {
       txt(s, desc, { x: cx(i) - 0.95, y: cy + 1.7, w: 1.9, h: 0.9, fontSize: 13, align: "center", objectName: A(g, "float") });
     }
     card(s, 0.6, 5.85, 12.1, 0.75, 8, { fill: K.surface });
-    await selo(s, 0.85, 5.97, 0.5, "FiTerminal", K.fg2, 8, "float");
-    txt(s, [{ text: "python main.py", options: { fontFace: "Consolas", color: K.fg } }, { text: "  roda tudo em sequência. Cada etapa também roda sozinha, e os indicadores são calculados em paralelo ao modelo.", options: {} }],
+    await selo(s, 0.85, 5.97, 0.5, "FiShield", K.normal, 8, "float");
+    txt(s, [{ text: "Para o modelo não se enganar: ", options: { bold: true, color: K.fg } }, { text: "treino no passado e teste no recente · sem vazamento de dados · precisa vencer o baseline · escolhido por recall", options: {} }],
       { x: 1.55, y: 5.85, w: 11, h: 0.75, fontSize: 15, valign: "middle", objectName: A(8, "float") });
   }
 
@@ -250,56 +250,9 @@ async function icone(nome, cor) {
     txt(s, "Índice não é probabilidade: índice 80 não significa 80% de chance de falha.", { x: 8.9, y: 5.15, w: 3.5, h: 1.1, fontSize: 14, objectName: A(5) });
   }
 
-  // ===== 6 — Prioridade e plano =====
-  {
-    const s = slide("Uma fila única de prioridade, com prazo para agir", "Prioridade e plano",
-      "A prioridade soma o índice do modelo com o peso da criticidade do equipamento. Cada status tem um prazo de ação.");
-    const chips = [
-      [0.6, 3.9, "Índice de risco", "0 a 100, calculado pelo modelo", K.surface, K.line, K.fg],
-      [5.1, 3.9, "Peso da criticidade", "Alta +30 · Média +15 · Baixa +5", K.surface, K.line, K.fg],
-      [9.6, 3.1, "Prioridade", "fila única no painel", K.accentDeep, K.accent, "FFFFFF"],
-    ];
-    chips.forEach(([x, w, t, d, fill, line, cor], i) => {
-      const g = i * 2 + 1;
-      card(s, x, 1.85, w, 1.5, g, { fill, line });
-      txt(s, t, { x: x + 0.3, y: 2.05, w: w - 0.5, h: 0.55, fontSize: 24, bold: true, color: cor, objectName: A(g, "float") });
-      txt(s, d, { x: x + 0.3, y: 2.65, w: w - 0.5, h: 0.5, fontSize: 14, color: i === 2 ? K.fg2 : K.muted, objectName: A(g, "float") });
-      if (i < 2) txt(s, i === 0 ? "+" : "=", { x: x + w, y: 1.85, w: 0.6, h: 1.5, fontSize: 36, bold: true, color: K.accent, align: "center", valign: "middle", objectName: A(g + 1, "zoom") });
-    });
-    const prazos = [["FiZap", "Crítico", "Imediato", K.critico], ["FiClock", "Alto risco", "7 dias", K.alto], ["FiCalendar", "Atenção", "21 dias", K.atencao], ["FiCheckCircle", "Normal", "60 dias", K.normal]];
-    for (const [i, [ic, st, p, c]] of prazos.entries()) {
-      const x = 0.6 + i * 3.1, g = 6 + i;
-      card(s, x, 3.85, 2.8, 2.65, g);
-      await selo(s, x + 0.3, 4.15, 0.6, ic, c, g, "float");
-      txt(s, st, { x: x + 1.05, y: 4.27, w: 1.7, h: 0.4, fontSize: 18, bold: true, color: K.fg, objectName: A(g, "float") });
-      txt(s, "prazo para agir", { x: x + 0.3, y: 5.0, w: 2.3, h: 0.3, fontSize: 13, color: K.muted, objectName: A(g, "float") });
-      txt(s, p, { x: x + 0.3, y: 5.3, w: 2.4, h: 0.8, fontSize: 38, bold: true, color: c, objectName: A(g, "float") });
-    }
-  }
-
-  // ===== 7 — Cuidados de ML =====
-  {
-    const s = slide("Cuidados para o modelo não se enganar", "Machine Learning",
-      "Quatro cuidados que tornam o resultado honesto: separação temporal, sem vazamento, baseline como piso e foco em recall.");
-    const itens = [
-      ["FiClock", "Separação por tempo", "Treina com dados antigos e testa com os recentes: o futuro nunca prevê o passado."],
-      ["FiLock", "Sem vazamento de dados", "Custo, tempo de parada, componente e tipo de manutenção ficam de fora: só se sabe depois da falha."],
-      ["FiBarChart", "Baseline obrigatório", "O modelo só é aceito se detectar mais falhas que um palpite aleatório."],
-      ["FiShield", "Foco em não deixar falha passar", "A escolha prioriza recall e PR-AUC, não acurácia. Falha não detectada custa mais que uma inspeção extra."],
-    ];
-    for (const [i, [ic, t, d]] of itens.entries()) {
-      const col = i % 2, row = Math.floor(i / 2), g = i + 1;
-      const x = 0.6 + col * 6.15, y = 1.85 + row * 2.45;
-      card(s, x, y, 5.95, 2.15, g);
-      await selo(s, x + 0.35, y + 0.38, 0.7, ic, K.normal, g, "float");
-      txt(s, t, { x: x + 1.3, y: y + 0.42, w: 4.4, h: 0.45, fontSize: 20, bold: true, color: K.fg, objectName: A(g, "float") });
-      txt(s, d, { x: x + 1.3, y: y + 0.95, w: 4.4, h: 1.1, fontSize: 15, objectName: A(g, "float") });
-    }
-  }
-
   // ===== 8 — Resultados =====
   {
-    const s = slide("Random Forest detecta 83% das falhas no teste", "Resultados do modelo v3",
+    const s = slide("Random Forest detecta 83% das falhas no teste", "Resultados no teste",
       "De cada 100 falhas reais, o modelo antecipa 83. O custo é ter alarmes falsos: cerca de 1 em cada 5 alertas vira falha de fato.");
     const bw = 3.15;
     // recall
@@ -358,39 +311,6 @@ async function icone(nome, cor) {
     });
   }
 
-  // ===== 10 — Ficha e plano =====
-  {
-    const s = slide("Do equipamento ao plano de manutenção", "Painel web",
-      "Da ficha de um equipamento (por que o risco está alto e o que fazer) ao plano de toda a planta, com prazos.");
-    const a = janela(s, "ficha_equipamento.png", 0.6, 1.75, 5.9, 1);
-    await selo(s, 0.6, 1.95 + a.h, 0.5, "FiFileText", K.accent, 2, "float");
-    txt(s, [{ text: "Ficha do equipamento", options: { bold: true, color: K.fg, breakLine: true } }, { text: "índice com a barra de faixas, motivo do risco, ações e histórico dos sensores" }],
-      { x: 1.25, y: 1.92 + a.h, w: 5.25, h: 0.85, fontSize: 14, objectName: A(2, "float") });
-    const b = janela(s, "manutencao_preditiva.png", 6.8, 1.75, 5.9, 3);
-    await selo(s, 6.8, 1.95 + b.h, 0.5, "FiCalendar", K.accent, 4, "float");
-    txt(s, [{ text: "Manutenção preditiva", options: { bold: true, color: K.fg, breakLine: true } }, { text: "plano na ordem de prioridade e linha do tempo dos próximos 60 dias" }],
-      { x: 7.45, y: 1.92 + b.h, w: 5.25, h: 0.85, fontSize: 14, objectName: A(4, "float") });
-  }
-
-  // ===== 11 — Confiabilidade, custos e modelo =====
-  {
-    const s = slide("Confiabilidade, custos e transparência do modelo", "Painel web",
-      "As outras telas dão o contexto: onde a planta quebra mais, quanto custa e como o modelo acerta e erra.");
-    const telas = [
-      ["confiabilidade.png", "FiActivity", "Confiabilidade", "Pareto de falhas, MTBF × MTTR e disponibilidade com meta de 97%"],
-      ["custos.png", "FiDollarSign", "Custos", "Custo mensal por tipo, por equipamento e por área"],
-      ["modelo.png", "FiCpu", "Modelo", "Acertos × erros e peso de cada variável, em linguagem simples"],
-    ];
-    for (const [i, [f, ic, t, d]] of telas.entries()) {
-      const x = 0.6 + i * 4.1, g = i + 1;
-      const j = janela(s, f, x, 1.85, 3.8, g);
-      const y = 1.85 + j.h + 0.3;
-      await selo(s, x, y, 0.5, ic, K.accent, g, "float");
-      txt(s, t, { x: x + 0.65, y: y + 0.05, w: 3.1, h: 0.4, fontSize: 18, bold: true, color: K.fg, objectName: A(g, "float") });
-      txt(s, d, { x, y: y + 0.65, w: 3.8, h: 0.8, fontSize: 14, objectName: A(g, "float") });
-    }
-  }
-
   // ===== 12 — Assistente =====
   {
     const s = slide("Assistente: pergunte em português", "Assistente de manutenção",
@@ -411,30 +331,6 @@ async function icone(nome, cor) {
       const w = 0.6 + q.length * 0.105, x = 12.73 - w, y = 4.75 + i * 0.62, g = 5 + i;
       s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h: 0.46, rectRadius: 0.2, objectName: A(g, "float"), fill: { color: K.accentDeep }, line: { color: K.accent, width: 1 } });
       txt(s, q, { x, y, w, h: 0.46, fontSize: 14, color: "FFFFFF", align: "center", valign: "middle", objectName: A(g, "float") });
-    });
-  }
-
-  // ===== 13 — Qualidade e tecnologias =====
-  {
-    const s = slide("Construído para ser confiável e fácil de rodar", "Qualidade",
-      "120 testes automáticos garantem as regras do painel e do modelo. O iniciar.bat prepara tudo sozinho no Windows.");
-    const stats = [["FiCheckSquare", "120", "testes automáticos (pytest)"], ["FiDatabase", "7.000", "registros de 12 equipamentos"], ["FiMousePointer", "1 clique", "iniciar.bat instala tudo e abre o painel"]];
-    for (const [i, [ic, v, l]] of stats.entries()) {
-      const x = 0.6 + i * 4.1, g = i + 1;
-      card(s, x, 1.85, 3.8, 2.0, g);
-      await selo(s, x + 2.85, 2.1, 0.62, ic, K.accent, g, "float");
-      txt(s, v, { x: x + 0.35, y: 2.0, w: 2.6, h: 0.95, fontSize: 46, bold: true, color: K.fg, objectName: A(g, "float") });
-      txt(s, l, { x: x + 0.35, y: 3.05, w: 3.2, h: 0.6, fontSize: 14, objectName: A(g, "float") });
-    }
-    txt(s, "TECNOLOGIAS", { x: 0.6, y: 4.3, w: 6, h: 0.3, fontSize: 12, bold: true, color: K.muted, charSpacing: 3, objectName: A(4) });
-    const tec = ["Python", "Pandas", "Scikit-learn", "XGBoost", "Streamlit", "Plotly", "SQLite", "Pytest", "Groq API", "Power BI"];
-    let x = 0.6, y = 4.75;
-    tec.forEach((t, i) => {
-      const w = 0.5 + t.length * 0.12;
-      if (x + w > 12.7) { x = 0.6; y += 0.68; }
-      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h: 0.5, rectRadius: 0.25, objectName: A(5 + i, "zoom"), fill: { color: K.surface2 }, line: { color: K.line, width: 1 } });
-      txt(s, t, { x, y, w, h: 0.5, fontSize: 15, color: K.fg, align: "center", valign: "middle", objectName: A(5 + i, "zoom") });
-      x += w + 0.18;
     });
   }
 
@@ -480,7 +376,7 @@ async function icone(nome, cor) {
     }
     barrasStatus(s, 0.8, 4.8, 6);
     txt(s, "Obrigado! Perguntas?", { x: 0.8, y: 5.15, w: 8, h: 0.7, fontSize: 32, bold: true, color: K.accent, objectName: A(7, "zoom") });
-    txt(s, "Douglas Penido · github.com/DougNog/ML-Industrial", { x: 0.8, y: 5.95, w: 8, h: 0.4, fontSize: 15, color: K.muted, objectName: A(8) });
+    txt(s, "Douglas Penido · github.com/DougNog/SIPREV", { x: 0.8, y: 5.95, w: 8, h: 0.4, fontSize: 15, color: K.muted, objectName: A(8) });
   }
 
   await pres.writeFile({ fileName: OUT });
