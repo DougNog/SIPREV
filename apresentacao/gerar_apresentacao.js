@@ -78,9 +78,9 @@ async function icone(nome, cor) {
   function slide(titulo, eyebrow, notas) {
     const s = pres.addSlide({ masterName: "Conteudo" });
     // número grande e apagado no canto: marca a seção sem competir com o título
-    if (++nSlide && titulo.length <= 42) s.addText(String(nSlide).padStart(2, "0"), { x: 9.9, y: 0.1, w: 2.85, h: 1.5, fontFace: HEAD, fontSize: 110, color: "131F36", align: "right", valign: "top", margin: 0, isTextBox: true });
+    if (++nSlide && titulo && titulo.length <= 42) s.addText(String(nSlide).padStart(2, "0"), { x: 9.9, y: 0.1, w: 2.85, h: 1.5, fontFace: HEAD, fontSize: 110, color: "131F36", align: "right", valign: "top", margin: 0, isTextBox: true });
     if (eyebrow) s.addText(eyebrow.toUpperCase(), { x: 0.6, y: 0.4, w: 10, h: 0.3, fontFace: HEAD, fontSize: 12, color: K.accent, charSpacing: 3, margin: 0, isTextBox: true });
-    s.addText(titulo, { x: 0.6, y: 0.7, w: 12.1, h: 0.8, fontFace: HEAD, fontSize: 36, color: K.fg, margin: 0, isTextBox: true });
+    if (titulo) s.addText(titulo, { x: 0.6, y: 0.7, w: 12.1, h: 0.8, fontFace: HEAD, fontSize: 36, color: K.fg, margin: 0, isTextBox: true });
     if (notas) s.addNotes(notas);
     return s;
   }
@@ -124,6 +124,14 @@ async function icone(nome, cor) {
     return { h, ix: x + pad, iy: y + barra, iw, ih };
   }
 
+  // Print do sistema ocupando o slide inteiro (16:9, sem rodapé)
+  function telaCheia(file, alt, notas) {
+    const s = pres.addSlide({ masterName: "Destaque" });
+    nSlide++;
+    s.addImage({ path: path.join(IMG, file), x: 0, y: 0, w: 13.333, h: 7.5, altText: alt });
+    s.addNotes(notas);
+  }
+
   // ===== 1 — Capa =====
   {
     const s = pres.addSlide({ masterName: "Destaque" });
@@ -133,7 +141,8 @@ async function icone(nome, cor) {
     txt(s, "Sistema Inteligente de Previsão de Falhas", { x: 0.8, y: 3.1, w: 8, h: 0.5, fontSize: 26, color: K.fg2, objectName: A(3, "float") });
     txt(s, "Machine Learning para prever quais equipamentos vão falhar e planejar a manutenção antes da quebra", { x: 0.8, y: 4.0, w: 6.6, h: 0.9, fontSize: 18, color: K.muted, objectName: A(4) });
     barrasStatus(s, 0.8, 5.15, 5);
-    txt(s, "Douglas Penido", { x: 0.8, y: 5.8, w: 6, h: 0.4, fontSize: 18, bold: true, color: K.fg, objectName: A(6) });
+    txt(s, "Douglas Penido", { x: 0.8, y: 5.7, w: 6, h: 0.4, fontSize: 18, bold: true, color: K.fg, objectName: A(6) });
+    txt(s, "Arthur Maia", { x: 0.8, y: 6.15, w: 6, h: 0.4, fontSize: 18, bold: true, color: K.fg, objectName: A(6) });
 
     // "monitor" de um equipamento, como na capa do TCC
     const g = 7;
@@ -227,9 +236,88 @@ async function icone(nome, cor) {
       { x: 1.55, y: 5.85, w: 11, h: 0.75, fontSize: 15, valign: "middle", objectName: A(8, "float") });
   }
 
+  // ===== Modelos de ML =====
+  {
+    const s = slide("Três modelos, uma regra: vencer o baseline", "Modelos de Machine Learning",
+      "Os três recebem as mesmas variáveis: vibração e temperatura comparadas ao normal do tipo, horas de operação, dias desde a última manutenção e falhas anteriores. O baseline não olha nada disso: só repete a proporção de falhas do histórico. Ele é a régua mínima; um modelo que não o vence não serve. A Random Forest ganhou e está em uso.");
+    const modelos = [
+      ["FiTarget", K.muted, "Baseline", "o palpite",
+        "Não olha os sensores: “chuta” falha na mesma proporção do histórico. É a régua mínima de comparação.",
+        "7,9%", K.muted, false],
+      ["FiGitMerge", K.accent, "Random Forest", "a votação",
+        "Centenas de árvores de decisão, cada uma treinada com uma parte dos dados (“a vibração está acima do normal?”). O resultado é a votação delas.",
+        "83,2%", K.normal, true],
+      ["FiLayers", K.atencao, "XGBoost", "a correção em série",
+        "Também usa árvores, mas uma depois da outra: cada árvore nova corrige os erros das anteriores.",
+        "57,9%", K.atencao, false],
+    ];
+    for (const [i, [ic, cor, nome, apelido, desc, recall, corR, emUso]] of modelos.entries()) {
+      const x = 0.6 + i * 4.1, g = i + 1;
+      card(s, x, 1.8, 3.8, 3.75, g, emUso ? { fill: "13284A", line: K.accent } : {});
+      await selo(s, x + 0.3, 2.05, 0.62, ic, cor, g, "float");
+      txt(s, nome, { x: x + 1.1, y: 2.05, w: 2.6, h: 0.4, fontSize: 21, bold: true, color: K.fg, objectName: A(g, "float") });
+      txt(s, apelido, { x: x + 1.1, y: 2.45, w: 2.6, h: 0.3, fontSize: 13, color: K.muted, italic: true, objectName: A(g, "float") });
+      txt(s, desc, { x: x + 0.3, y: 2.95, w: 3.2, h: 1.6, fontSize: 14, objectName: A(g, "float") });
+      txt(s, recall, { x: x + 0.3, y: 4.6, w: 1.7, h: 0.6, fontSize: 30, bold: true, color: corR, objectName: A(g, "float") });
+      txt(s, "das falhas\ndetectadas", { x: x + 1.95, y: 4.68, w: 1.6, h: 0.5, fontSize: 12, color: K.muted, objectName: A(g, "float") });
+      if (emUso) {
+        s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: x + 2.45, y: 1.6, w: 1.15, h: 0.34, rectRadius: 0.17, objectName: A(g, "zoom", "glow"), fill: { color: K.accent }, line: { color: K.accent, width: 0 } });
+        txt(s, "em uso", { x: x + 2.45, y: 1.6, w: 1.15, h: 0.34, fontSize: 12, bold: true, color: "FFFFFF", align: "center", valign: "middle", objectName: A(g, "zoom") });
+      }
+    }
+    card(s, 0.6, 5.85, 12.1, 0.85, 4, { fill: K.accentDeep, line: K.accent });
+    await selo(s, 0.85, 6.02, 0.5, "FiCheckCircle", "FFFFFF", 4, "float");
+    txt(s, [{ text: "Precisa vencer o baseline: ", options: { bold: true, color: "FFFFFF" } }, { text: "modelo com recall pior que o palpite é eliminado. Entre os aprovados, vence o melhor PR-AUC na validação (empate → o mais simples).", options: { color: K.fg } }],
+      { x: 1.55, y: 5.85, w: 11, h: 0.85, fontSize: 15, valign: "middle", objectName: A(4, "float") });
+  }
+
+  // ===== Como ler o índice =====
+  {
+    const s = slide("Como ler o índice de risco", "Índice de risco",
+      "O modelo olha os sensores e o histórico de cada equipamento e devolve uma nota de 0 a 100. A nota cai numa de quatro faixas, e cada faixa tem um prazo de ação. A fila final soma a criticidade: por isso o M-201, com índice um pouco menor, vem antes do AG-401.");
+    txt(s, "O modelo lê os sensores e o histórico de cada equipamento e dá uma nota de 0 a 100. Quanto maior a nota, mais cedo a equipe deve olhar.",
+      { x: 0.6, y: 1.6, w: 12.1, h: 0.45, fontSize: 16, color: K.fg2, objectName: A(1) });
+    const x0 = 0.6, W = 12.1, by = 2.95, bh = 0.5;
+    const faixas = [[0, 30, "Normal", "0–29", K.normal, "revisar em 60 dias"], [30, 60, "Atenção", "30–59", K.atencao, "em 21 dias"], [60, 80, "Alto risco", "60–79", K.alto, "em 7 dias"], [80, 100, "Crítico", "80–100", K.critico, "intervenção imediata"]];
+    for (const [a, b, nome, faixa, cor, prazo] of faixas) {
+      const x = x0 + W * a / 100, w = W * (b - a) / 100;
+      s.addShape(pres.shapes.RECTANGLE, { x, y: by, w: w - 0.04, h: bh, objectName: A(2, "wipe"), fill: { color: cor }, line: { color: cor, width: 0 } });
+      txt(s, `${nome}  ${faixa}`, { x, y: by, w: w - 0.04, h: bh, fontSize: 14, bold: true, color: "FFFFFF", align: "center", valign: "middle", objectName: A(2, "wipe") });
+      txt(s, prazo, { x, y: by + bh + 0.08, w: w - 0.04, h: 0.3, fontSize: 13, color: K.fg2, align: "center", objectName: A(3) });
+    }
+    // exemplos reais marcados na escala
+    const ex = [["P-104", 30], ["C-302", 45], ["P-102", 78], ["M-201", 88]];
+    for (const [eq, v] of ex) {
+      const cx = x0 + W * v / 100;
+      txt(s, `${eq} · ${v}`, { x: cx - 0.7, y: by - 0.58, w: 1.4, h: 0.3, fontSize: 13, bold: true, color: K.fg, align: "center", objectName: A(4, "float") });
+      s.addShape(pres.shapes.ISOSCELES_TRIANGLE, { x: cx - 0.09, y: by - 0.22, w: 0.18, h: 0.14, rotate: 180, objectName: A(4, "float"), fill: { color: K.fg }, line: { color: K.fg, width: 0 } });
+    }
+
+    // exemplo 1: o que o índice diz
+    card(s, 0.6, 4.1, 5.9, 2.6, 5);
+    await selo(s, 0.9, 4.35, 0.55, "FiSearch", K.critico, 5, "float");
+    txt(s, "Exemplo: M-201 (motor)", { x: 1.6, y: 4.42, w: 4.7, h: 0.4, fontSize: 19, bold: true, color: K.fg, objectName: A(5, "float") });
+    txt(s, [
+      { text: "Índice 88 → faixa Crítico → intervenção imediata.", options: { bold: true, color: K.fg, breakLine: true } },
+      { text: "Por quê: vibração e temperatura acima do normal dos motores e 111 falhas no histórico.", options: {} },
+    ], { x: 0.9, y: 5.1, w: 5.4, h: 1.4, fontSize: 14, paraSpaceAfter: 6, objectName: A(5, "float") });
+
+    // exemplo 2: prioridade = índice + criticidade
+    card(s, 6.8, 4.1, 5.9, 2.6, 6);
+    await selo(s, 7.1, 4.35, 0.55, "FiList", K.accent, 6, "float");
+    txt(s, "Prioridade = índice + criticidade", { x: 7.8, y: 4.42, w: 4.8, h: 0.4, fontSize: 19, bold: true, color: K.fg, objectName: A(6, "float") });
+    const cell = (t, o = {}) => ({ text: t, options: Object.assign({ fontFace: FONT, fontSize: 13, color: K.fg2, fill: { color: K.surface2 }, align: "center", valign: "middle" }, o) });
+    s.addTable([
+      ["Equip.", "Índice", "Criticidade", "Prioridade"].map(h => cell(h, { bold: true, color: K.fg, fill: { color: K.line } })),
+      [cell("M-201", { bold: true, color: "FFFFFF", fill: { color: K.accentDeep } }), cell("88", { fill: { color: K.accentDeep }, color: "FFFFFF" }), cell("Alta +30", { fill: { color: K.accentDeep }, color: "FFFFFF" }), cell("118 → 1º", { bold: true, color: "FFFFFF", fill: { color: K.accentDeep } })],
+      [cell("AG-401", { bold: true }), cell("90"), cell("Média +15"), cell("105 → 2º")],
+    ], { x: 7.1, y: 5.0, w: 5.3, colW: [1.15, 1.0, 1.55, 1.6], rowH: 0.36, border: { type: "solid", color: K.bg, pt: 1 }, objectName: A(7, "float") });
+    txt(s, "O AG-401 tem índice maior, mas o M-201 é mais crítico para a planta e vem antes.", { x: 7.1, y: 6.15, w: 5.4, h: 0.45, fontSize: 12, color: K.muted, objectName: A(7) });
+  }
+
   // ===== 5 — Índice de risco =====
   {
-    const s = slide("O índice ordena bem quem tende a falhar", "Índice de risco",
+    const s = slide("O índice ordena bem quem tende a falhar", "Índice de risco · validação",
       "No teste, a taxa real de falha sobe a cada faixa. Reforçar: o índice ordena quem olhar primeiro, não é a probabilidade de falha.");
     const faixas = [["Normal", K.normal, 2.7], ["Atenção", K.atencao, 6.8], ["Alto risco", K.alto, 12.8], ["Crítico", K.critico, 26.8]];
     card(s, 0.6, 1.8, 7.5, 4.8, 1, { ef: "fade" });
@@ -252,8 +340,8 @@ async function icone(nome, cor) {
 
   // ===== 8 — Resultados =====
   {
-    const s = slide("Random Forest detecta 83% das falhas no teste", "Resultados no teste",
-      "De cada 100 falhas reais, o modelo antecipa 83. O custo é ter alarmes falsos: cerca de 1 em cada 5 alertas vira falha de fato.");
+    const s = slide("Random Forest vence o baseline: 83% × 8%", "Resultados no teste",
+      "O baseline (palpite) antecipa só 8 de cada 100 falhas; a Random Forest antecipa 83, cerca de 10 vezes mais. De cada 100 falhas reais, o modelo antecipa 83. O custo é ter alarmes falsos: cerca de 1 em cada 5 alertas vira falha de fato.");
     const bw = 3.15;
     // recall
     card(s, 0.6, 1.8, 3.8, 2.05, 1);
@@ -261,6 +349,9 @@ async function icone(nome, cor) {
     txt(s, "das falhas reais antecipadas (recall)", { x: 0.9, y: 2.8, w: bw, h: 0.35, fontSize: 14, objectName: A(1, "float") });
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.9, y: 3.3, w: bw, h: 0.14, rectRadius: 0.07, objectName: A(1, "float"), fill: { color: K.line }, line: { color: K.line, width: 0 } });
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.9, y: 3.3, w: bw * 0.832, h: 0.14, rectRadius: 0.07, objectName: A(2, "wipe", "glow"), fill: { color: K.normal }, line: { color: K.normal, width: 0 } });
+    // onde fica o baseline na mesma barra
+    s.addShape(pres.shapes.LINE, { x: 0.9 + bw * 0.079, y: 3.2, w: 0, h: 0.34, objectName: A(2, "fade"), line: { color: K.fg, width: 2 } });
+    txt(s, "baseline 7,9%", { x: 0.9 + bw * 0.079 + 0.08, y: 3.5, w: 1.5, h: 0.25, fontSize: 11, color: K.fg2, objectName: A(2, "fade") });
     // ROC-AUC
     card(s, 4.7, 1.8, 3.8, 2.05, 3);
     txt(s, "0,71", { x: 5.0, y: 1.95, w: 2.5, h: 0.85, fontSize: 46, bold: true, color: K.accent, objectName: A(3, "float") });
@@ -289,9 +380,13 @@ async function icone(nome, cor) {
     txt(s, "Teste com os 1.400 registros mais recentes, em dados sintéticos. Alerta = índice a partir de 60.", { x: 0.6, y: 6.1, w: 12, h: 0.4, fontSize: 13, color: K.muted, objectName: A(7) });
   }
 
+  // ===== Painel: print em tela cheia (as explicações vêm no slide seguinte) =====
+  telaCheia("tela_visao_geral.png", "Tela Visão geral do SIPREV",
+    "Primeiro a tela como ela é: deixar a turma olhar por alguns segundos. Explicar MTBF e MTTR nos cards do topo. MTBF (tempo médio entre falhas) = horas em operação ÷ nº de falhas; quanto maior, melhor. Ex.: 1.000 h rodando com 4 falhas = 250 h. Na planta: 519 h. MTTR (tempo médio de reparo) = horas paradas ÷ nº de falhas; quanto menor, melhor. Ex.: 20 h parado em 4 falhas = 5 h. Na planta: 9,2 h. Exemplo real: o M-201 falha a cada 233 h (cerca de 10 dias) e fica 11,6 h parado; o V-502 roda 3.192 h entre falhas e volta em 3,8 h.");
+
   // ===== 9 — Painel: visão geral =====
   {
-    const s = slide("Painel: onde agir primeiro, num só olhar", "Painel web",
+    const s = slide("Painel: onde agir primeiro, num só olhar", "Painel web · explicação",
       "A Visão geral responde em segundos: como está a planta, quem atacar primeiro e onde ficam os problemas.");
     const j = janela(s, "visao_geral.png", 0.6, 1.75, 7.7, 1);
     const pontos = [[0.185, 0.21], [0.185, 0.49], [0.314, 0.72], [0.177, 0.736]]; // regiões no print (fração da imagem)
@@ -310,6 +405,10 @@ async function icone(nome, cor) {
       txt(s, d, { x: 9.35, y: y + 0.45, w: 3.4, h: 0.6, fontSize: 14, objectName: A(g, "float") });
     });
   }
+
+  // ===== Assistente: print em tela cheia =====
+  telaCheia("tela_assistente.png", "Tela Assistente de manutenção do SIPREV",
+    "A tela do assistente como ela é. No próximo slide, os dois modos (local e IA) e exemplos de perguntas.");
 
   // ===== 12 — Assistente =====
   {
@@ -375,8 +474,7 @@ async function icone(nome, cor) {
       txt(s, t, { x: x + 0.9, y: 3.25, w: 1.75, h: 1.0, fontSize: 15, bold: true, color: K.fg, valign: "middle", objectName: A(g, "float") });
     }
     barrasStatus(s, 0.8, 4.8, 6);
-    txt(s, "Obrigado! Perguntas?", { x: 0.8, y: 5.15, w: 8, h: 0.7, fontSize: 32, bold: true, color: K.accent, objectName: A(7, "zoom") });
-    txt(s, "Douglas Penido · github.com/DougNog/SIPREV", { x: 0.8, y: 5.95, w: 8, h: 0.4, fontSize: 15, color: K.muted, objectName: A(8) });
+    txt(s, "Obrigado!", { x: 0.8, y: 5.15, w: 8, h: 0.7, fontSize: 32, bold: true, color: K.accent, objectName: A(7, "zoom") });
   }
 
   await pres.writeFile({ fileName: OUT });
