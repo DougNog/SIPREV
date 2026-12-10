@@ -18,7 +18,7 @@ Aqui do lado tem um exemplo do que o sistema entrega: o motor M-201 está com í
 ## Slide 2: O problema
 **Douglas:**
 Hoje, em muitas fábricas, a manutenção só age depois que a máquina quebra. Isso traz três problemas.
-Primeiro, a parada é inesperada: a produção para sem aviso e a equipe trabalha no improviso.
+Primeiro, a parada é inesperada: a produção para sem aviso e a equipe trabalha com o material disponível no momento.
 Segundo, a manutenção corretiva sai cara: reparo urgente, peça comprada às pressas e máquina parada.
 Terceiro, a prioridade é no feeling: sem um critério único, cada pessoa decide do seu jeito o que olhar primeiro.
 Então a pergunta do nosso projeto foi: dá para usar o histórico de manutenção para saber quem vai falhar antes da falha?
